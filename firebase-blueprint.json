@@ -1,0 +1,160 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User account profile and settings",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique user ID matching auth.uid",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "description": "User display name",
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address",
+          "format": "email",
+          "maxLength": 150
+        },
+        "registeredAt": {
+          "type": "string",
+          "description": "ISO timestamp of registration"
+        },
+        "monthlyBudgetLimit": {
+          "type": "number",
+          "description": "Monthly spending budget limit in LKR"
+        },
+        "googleSheetId": {
+          "type": "string",
+          "description": "ID of user connected Google Sheet",
+          "maxLength": 150
+        },
+        "googleSheetUrl": {
+          "type": "string",
+          "description": "URL of user connected Google Sheet",
+          "maxLength": 300
+        }
+      },
+      "required": ["id", "name", "email", "registeredAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "An expense or income financial transaction",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Transaction unique identifier",
+          "maxLength": 128
+        },
+        "userId": {
+          "type": "string",
+          "description": "Owner user UID",
+          "maxLength": 128
+        },
+        "type": {
+          "type": "string",
+          "description": "Transaction category type",
+          "enum": ["expense", "income"]
+        },
+        "amount": {
+          "type": "number",
+          "description": "Amount in Sri Lankan Rupees (LKR)"
+        },
+        "category": {
+          "type": "string",
+          "description": "Category ID identifier",
+          "maxLength": 50
+        },
+        "description": {
+          "type": "string",
+          "description": "Note or explanation for the transaction",
+          "maxLength": 250
+        },
+        "date": {
+          "type": "string",
+          "description": "Date formatted as YYYY-MM-DD",
+          "maxLength": 10
+        },
+        "paymentMethod": {
+          "type": "string",
+          "description": "Payment channel used",
+          "enum": ["cash", "card", "online"]
+        },
+        "createdAt": {
+          "type": "number",
+          "description": "Timestamp in milliseconds"
+        }
+      },
+      "required": ["id", "userId", "type", "amount", "category", "date", "paymentMethod"]
+    },
+    "RegisteredMember": {
+      "title": "RegisteredMember",
+      "description": "Registered user record synced across Google Sheet directory",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Member identifier",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "description": "Member full name",
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "description": "Member email",
+          "format": "email",
+          "maxLength": 150
+        },
+        "registeredDate": {
+          "type": "string",
+          "description": "Display date string",
+          "maxLength": 50
+        },
+        "lastActive": {
+          "type": "string",
+          "description": "Display last active timestamp",
+          "maxLength": 50
+        },
+        "transactionCount": {
+          "type": "number",
+          "description": "Count of recorded transactions"
+        },
+        "status": {
+          "type": "string",
+          "description": "Membership status",
+          "maxLength": 50
+        }
+      },
+      "required": ["id", "name", "email", "registeredDate", "status"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Individual user profile records"
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": {
+        "$ref": "#/entities/Transaction"
+      },
+      "description": "Transactions belonging to a specific authenticated user"
+    },
+    "/registered_members/{memberId}": {
+      "schema": {
+        "$ref": "#/entities/RegisteredMember"
+      },
+      "description": "Public directory of registered members synced to Google Sheet"
+    }
+  }
+}

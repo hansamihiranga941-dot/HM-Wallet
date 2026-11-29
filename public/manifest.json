@@ -1,0 +1,24 @@
+{
+  "name": "HM Wallet",
+  "short_name": "HM Wallet",
+  "description": "ගමන් වියදම්, කෑම, බිල්පත් සහ ආදායම් කළමනාකරණය සඳහා සිංහල හා ඉංග්‍රීසි භාෂාවෙන් නිර්මාණය වූ ස්මාර්ට් මුදල් කළමනාකරණ යෙදුම.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#4f46e5",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icons/hm-wallet-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/hm-wallet-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

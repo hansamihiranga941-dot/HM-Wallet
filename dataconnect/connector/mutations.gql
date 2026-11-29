@@ -1,0 +1,40 @@
+# Mutations for finance-web connector
+
+mutation UpsertUser($id: String!, $name: String!, $email: String!, $phoneNumber: String, $monthlyBudgetLimit: Float!) @auth(level: USER) {
+  user_upsert(data: {
+    id: $id,
+    name: $name,
+    email: $email,
+    phoneNumber: $phoneNumber,
+    registeredAt_date: { today: true },
+    monthlyBudgetLimit: $monthlyBudgetLimit
+  })
+}
+
+mutation CreateTransaction(
+  $userId: String!,
+  $accountId: UUID!,
+  $type: String!,
+  $amount: Float!,
+  $category: String!,
+  $description: String!,
+  $date: Date!,
+  $paymentMethod: String!,
+  $receiptUrl: String
+) @auth(level: USER) {
+  transaction_insert(data: {
+    user: { id: $userId },
+    account: { id: $accountId },
+    type: $type,
+    amount: $amount,
+    category: $category,
+    description: $description,
+    date: $date,
+    paymentMethod: $paymentMethod,
+    receiptUrl: $receiptUrl
+  })
+}
+
+mutation DeleteTransaction($id: UUID!) @auth(level: USER) {
+  transaction_delete(id: $id)
+}

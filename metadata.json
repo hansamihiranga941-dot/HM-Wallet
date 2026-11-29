@@ -1,0 +1,6 @@
+{
+  "name": "HM Wallet",
+  "description": "ගමන් වියදම්, කෑම, පංති ගාස්තු සහ ආදායම් කළමනාකරණය සඳහා සිංහල භාෂාවෙන් නිර්මාණය වූ ස්මාර්ට් මුදල් කළමනාකරණ යෙදුම.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

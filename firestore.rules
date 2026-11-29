@@ -1,0 +1,84 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function validUser(data, userId) {
+      return data.keys().hasAll(['id', 'name', 'email', 'registeredAt'])
+        && data.keys().hasOnly([
+          'id', 'name', 'email', 'phoneNumber', 'birthDate', 'age', 'photoDataUrl',
+          'registeredAt', 'monthlyBudgetLimit', 'categoryBudgets', 'currency', 'language',
+          'theme', 'timeZone', 'googleSheetId', 'googleSheetUrl', 'reminderEnabled',
+          'reminderTime', 'accounts', 'goals', 'recurringRules'
+        ])
+        && data.id == userId
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 100
+        && data.email is string && data.email.size() > 3 && data.email.size() <= 150
+        && data.registeredAt is string && data.registeredAt.size() <= 40
+        && (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 24))
+        && (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() <= 16))
+        && (!('age' in data) || (data.age == null || (data.age is int && data.age >= 0 && data.age <= 120)))
+        && (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 250000))
+        && (!('monthlyBudgetLimit' in data) || (data.monthlyBudgetLimit is number && data.monthlyBudgetLimit >= 0 && data.monthlyBudgetLimit <= 1000000000))
+        && (!('categoryBudgets' in data) || (data.categoryBudgets is map && data.categoryBudgets.size() <= 20))
+        && (!('currency' in data) || (data.currency is string && data.currency.size() <= 8))
+        && (!('language' in data) || data.language in ['si', 'en'])
+        && (!('theme' in data) || data.theme in ['dark', 'light'])
+        && (!('timeZone' in data) || (data.timeZone is string && data.timeZone.size() <= 64))
+        && (!('googleSheetId' in data) || (data.googleSheetId is string && data.googleSheetId.size() <= 200))
+        && (!('googleSheetUrl' in data) || (data.googleSheetUrl is string && data.googleSheetUrl.size() <= 500))
+        && (!('reminderEnabled' in data) || data.reminderEnabled is bool)
+        && (!('reminderTime' in data) || (data.reminderTime is string && data.reminderTime.size() <= 5))
+        && (!('accounts' in data) || (data.accounts is list && data.accounts.size() <= 100))
+        && (!('goals' in data) || (data.goals is list && data.goals.size() <= 100))
+        && (!('recurringRules' in data) || (data.recurringRules is list && data.recurringRules.size() <= 100));
+    }
+
+    function validTransaction(data, userId, transactionId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'type', 'amount', 'category', 'description',
+          'date', 'paymentMethod', 'accountId', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'type', 'amount', 'category', 'description', 'date', 'time',
+          'paymentMethod', 'accountId', 'toAccountId', 'receiptUrl', 'isRecurring', 'createdAt'
+        ])
+        && data.id == transactionId && data.userId == userId
+        && data.type in ['expense', 'income', 'transfer']
+        && data.amount is number && data.amount > 0 && data.amount <= 1000000000
+        && data.category is string && data.category.size() <= 40
+        && data.description is string && data.description.size() <= 500
+        && data.date is string && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.paymentMethod in ['cash', 'card', 'online']
+        && data.accountId is string && data.accountId.size() <= 128
+        && data.createdAt is int && data.createdAt >= 0
+        && (!('time' in data) || (data.time is string && data.time.size() <= 10))
+        && (!('toAccountId' in data) || (data.toAccountId is string && data.toAccountId.size() <= 128))
+        && (!('receiptUrl' in data) || (data.receiptUrl is string && data.receiptUrl.size() <= 250000))
+        && (!('isRecurring' in data) || data.isRecurring is bool);
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && validUser(request.resource.data, userId);
+      allow update: if isOwner(userId)
+        && request.resource.data.id == resource.data.id
+        && validUser(request.resource.data, userId);
+      allow delete: if false;
+
+      match /transactions/{transactionId} {
+        allow get, list: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && validTransaction(request.resource.data, userId, transactionId);
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

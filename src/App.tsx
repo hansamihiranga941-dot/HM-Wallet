@@ -1,0 +1,909 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import {
+  Account,
+  CategoryId,
+  PaymentMethod,
+  RecurringRule,
+  SavingsGoal,
+  Transaction,
+  TransactionType,
+  UserAccount,
+} from './types/finance.ts';
+import {
+  getActiveUser,
+  getInitialDemoTransactions,
+  getUserTransactions,
+  saveUserTransactions,
+  setActiveUser,
+  updateUserBudgetLimit,
+  getUserAccounts,
+  saveUserAccounts,
+  getDefaultAccounts,
+  getEmptyDefaultAccounts,
+  getUserGoals,
+  saveUserGoals,
+  getUserRecurringRules,
+  saveUserRecurringRules,
+} from './utils/storage.ts';
+import { calculateSummary, getAvailableMonths, getSriLankaDate } from './utils/finance.ts';
+import { nextRecurringDate } from './utils/recurringDates.ts';
+import { mergeLocalTransactionsWithServer } from './utils/syncMerge.ts';
+import { generateId } from './utils/security.ts';
+import { Header } from './components/Header.tsx';
+import { SummaryCards } from './components/SummaryCards.tsx';
+import { TransactionList } from './components/TransactionList.tsx';
+import { TransactionModal } from './components/TransactionModal.tsx';
+import { BudgetsAndGoalsView } from './components/BudgetsAndGoalsView.tsx';
+import { AnalyticsView } from './components/AnalyticsView.tsx';
+import { ProfileView } from './components/ProfileView.tsx';
+import { BottomNav } from './components/BottomNav.tsx';
+import { AuthScreen } from './components/AuthScreen.tsx';
+import { AccountsModal } from './components/AccountsModal.tsx';
+import { ReceiptModal } from './components/ReceiptModal.tsx';
+import { ToastContainer, ToastMessage } from './components/Toast.tsx';
+import { ApkExportModal } from './components/ApkExportModal.tsx';
+import { AndroidUpdateNotice } from './components/AndroidUpdateNotice.tsx';
+import { Language, getLanguage, setLanguage, translations } from './utils/i18n.ts';
+import { syncDailyReminderNotification } from './utils/notifications.ts';
+import {
+  initAuth,
+  firebaseLogout,
+  getCachedAccessToken,
+  setCachedAccessToken,
+  googleSignIn,
+} from './lib/firebase.ts';
+import {
+  saveUserToFirestore,
+  subscribeToUserTransactions,
+  saveTransactionToFirestore,
+  deleteTransactionFromFirestore,
+  saveWalletDataToFirestore,
+  subscribeToWalletData,
+  fetchCloudUserData,
+} from './services/firestoreSync.ts';
+import {
+  syncTransactionsToGoogleSheet,
+} from './services/googleSheets.ts';
+
+export default function App() {
+  const [user, setUser] = useState<UserAccount | null>(() => getActiveUser());
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [goals, setGoals] = useState<SavingsGoal[]>([]);
+  const [recurringRules, setRecurringRules] = useState<RecurringRule[]>([]);
+  const [walletDataReadyForUser, setWalletDataReadyForUser] = useState<string | null>(null);
+  const [recurringDate, setRecurringDate] = useState(() => getSriLankaDate());
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'transactions' | 'budgets' | 'analytics' | 'profile'>('dashboard');
+
+  // Month / Period filter (defaults to current month in Sri Lanka e.g. '2026-11')
+  const [selectedMonth, setSelectedMonth] = useState<string>(() => getSriLankaDate().slice(0, 7));
+
+  // Modals state
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [addModalDefaultType, setAddModalDefaultType] = useState<TransactionType>('expense');
+  const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
+  const [isAccountsModalOpen, setIsAccountsModalOpen] = useState(false);
+  const [isApkModalOpen, setIsApkModalOpen] = useState(false);
+  const [receiptViewer, setReceiptViewer] = useState<{ url: string; title: string } | null>(null);
+
+  // Language & Theme State
+  const [lang, setLangState] = useState<Language>(() => getLanguage());
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      const saved = localStorage.getItem('app_theme');
+      if (saved === 'light' || saved === 'dark') return saved;
+    } catch {}
+    return 'dark';
+  });
+
+  // Apply Theme effect
+  useEffect(() => {
+    if (theme === 'dark') {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+    try {
+      localStorage.setItem('app_theme', theme);
+    } catch {}
+  }, [theme]);
+
+  const handleToggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
+
+  const handleToggleLang = () => {
+    const nextLang = lang === 'si' ? 'en' : 'si';
+    setLangState(nextLang);
+    setLanguage(nextLang);
+  };
+
+  // Android reminders use native scheduled notifications; web does not show reminders.
+  useEffect(() => {
+    void syncDailyReminderNotification(lang).catch((error) =>
+      console.warn('Could not restore the Android evening reminder:', error)
+    );
+  }, [lang, user?.timeZone]);
+
+  // Refresh recurring schedules after local midnight or when returning to the app.
+  useEffect(() => {
+    const refreshDate = () => setRecurringDate(getSriLankaDate());
+    const timer = window.setInterval(refreshDate, 60_000);
+    document.addEventListener('visibilitychange', refreshDate);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshDate);
+    };
+  }, []);
+
+  // Notifications / Toast
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [lastDeletedTx, setLastDeletedTx] = useState<Transaction | null>(null);
+
+  // Sheets sync state
+  const lastProcessedRecurringDate = useRef<string | null>(null);
+
+  const showToast = (message: string, type: 'success' | 'error' | 'warning' | 'info' = 'info', onUndo?: () => void) => {
+    const id = generateId('toast');
+    setToasts((prev) => [...prev, { id, message, type, onUndo }]);
+  };
+
+  const dismissToast = (id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  };
+
+  // Firebase Auth listener on mount
+  useEffect(() => {
+    const unsubscribe = initAuth((fbUser, token) => {
+      if (fbUser) {
+        if (!fbUser.providerData.some((provider) => provider.providerId === 'google.com')) return;
+        if (token) setCachedAccessToken(token);
+        setUser((prev) => {
+          if (!prev || prev.authProvider === 'google' || prev.id === fbUser.uid) {
+            const updated: UserAccount = {
+              id: fbUser.uid,
+              name: fbUser.displayName || prev?.name || 'Google User',
+              email: fbUser.email || prev?.email || '',
+              registeredAt: prev?.registeredAt || new Date().toISOString(),
+              monthlyBudgetLimit: prev?.monthlyBudgetLimit ?? 0,
+              googleSheetId: prev?.googleSheetId,
+              googleSheetUrl: prev?.googleSheetUrl,
+              authProvider: 'google',
+            };
+            setActiveUser(updated);
+            return updated;
+          }
+          return prev;
+        });
+      }
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  // Load user data whenever active user changes
+  useEffect(() => {
+    lastProcessedRecurringDate.current = null;
+    setWalletDataReadyForUser(null);
+    if (!user) {
+      setTransactions([]);
+      setAccounts([]);
+      setGoals([]);
+      setRecurringRules([]);
+      return;
+    }
+
+    const localTxs = getUserTransactions(user.id);
+    let localAccounts = getUserAccounts(user.id);
+    if (localAccounts.length === 0) {
+      localAccounts = user.authProvider === 'demo' ? getDefaultAccounts(user.id) : getEmptyDefaultAccounts(user.id);
+      saveUserAccounts(user.id, localAccounts);
+    }
+    const localGoals = getUserGoals(user.id);
+    const localRecurring = getUserRecurringRules(user.id);
+
+    setTransactions(localTxs);
+    setAccounts(localAccounts);
+    setGoals(localGoals);
+    setRecurringRules(localRecurring);
+
+    // Instant cloud data sync to ensure phone and laptop data always match
+    fetchCloudUserData(user.id).then((cloud) => {
+      if (cloud.accounts && cloud.accounts.length > 0) {
+        setAccounts(cloud.accounts);
+        saveUserAccounts(user.id, cloud.accounts);
+      } else if (localAccounts.length > 0) {
+        void saveWalletDataToFirestore(user.id, { accounts: localAccounts, goals: localGoals, recurringRules: localRecurring }).catch(() => {});
+      }
+      if (cloud.transactions && cloud.transactions.length > 0) {
+        setTransactions(cloud.transactions);
+        saveUserTransactions(user.id, cloud.transactions);
+      }
+      if (cloud.goals && cloud.goals.length > 0) {
+        setGoals(cloud.goals);
+        saveUserGoals(user.id, cloud.goals);
+      }
+      if (cloud.recurringRules && cloud.recurringRules.length > 0) {
+        setRecurringRules(cloud.recurringRules);
+        saveUserRecurringRules(user.id, cloud.recurringRules);
+      }
+      if (cloud.profile) {
+        setUser((current) => current?.id === user.id ? { ...current, ...cloud.profile } : current);
+      }
+    }).catch((err) => {
+      console.warn('Direct cloud fetch failed:', err);
+      showToast(lang === 'si'
+        ? 'Cloud දත්ත ලබාගත නොහැකි විය. Internet සහ Firebase sync එක පරීක්ෂා කරන්න.'
+        : 'Could not load cloud data. Check the internet connection and Firebase sync.', 'warning');
+    }).finally(() => setWalletDataReadyForUser(user.id));
+
+    // Remote Firestore listeners (for active multi-device real-time sync)
+    let unsubTransactions = () => {};
+    let unsubWalletData = () => {};
+    try {
+      let initialTransactionSnapshot = true;
+      unsubTransactions = subscribeToUserTransactions(
+        user.id,
+        (remoteTxs, fromCache) => {
+          if (initialTransactionSnapshot && fromCache) {
+            // Cached snapshots are useful for display, but are not authoritative.
+            // Keep locally saved records while waiting for the server snapshot.
+            const cachedMerge = [...remoteTxs];
+            const cachedIds = new Set(remoteTxs.map((transaction) => transaction.id));
+            getUserTransactions(user.id).forEach((transaction) => {
+              if (!cachedIds.has(transaction.id)) cachedMerge.push(transaction);
+            });
+            setTransactions(cachedMerge);
+            saveUserTransactions(user.id, cachedMerge);
+            return;
+          }
+          if (initialTransactionSnapshot) {
+            const latestLocalTransactions = getUserTransactions(user.id);
+            const merged = mergeLocalTransactionsWithServer(latestLocalTransactions, remoteTxs);
+            const remoteIds = new Set(remoteTxs.map((transaction) => transaction.id));
+            const localOnlyTransactions = merged.filter((transaction) => !remoteIds.has(transaction.id));
+            localOnlyTransactions.forEach((transaction) => {
+              void saveTransactionToFirestore(user.id, transaction).catch(() => {});
+            });
+            setTransactions(merged);
+            saveUserTransactions(user.id, merged);
+          } else {
+            setTransactions(remoteTxs);
+            saveUserTransactions(user.id, remoteTxs);
+          }
+          initialTransactionSnapshot = false;
+        },
+        (error) => {
+          console.error('Transaction sync listener error:', error);
+          showToast(lang === 'si'
+            ? 'මෙම device එකේ ආදායම්/වියදම් Cloud එකට සම්බන්ධ නොවීය.'
+            : 'Income and expenses could not connect to cloud sync on this device.', 'warning');
+        }
+      );
+      let initialWalletSnapshot = true;
+      unsubWalletData = subscribeToWalletData(user.id, (remote) => {
+        // Don't let an old offline cache overwrite fresh local state or seed
+        // defaults until Firestore confirms the current server document.
+        if (remote.fromCache) return;
+        if (remote.accounts && remote.accounts.length > 0) {
+          setAccounts(remote.accounts);
+          saveUserAccounts(user.id, remote.accounts);
+        }
+        if (remote.goals) {
+          setGoals(remote.goals);
+          saveUserGoals(user.id, remote.goals);
+        }
+        if (remote.recurringRules) {
+          setRecurringRules(remote.recurringRules);
+          saveUserRecurringRules(user.id, remote.recurringRules);
+        }
+        if (remote.user) {
+          setUser((current) => current?.id === user.id ? { ...current, ...remote.user, id: user.id } : current);
+        }
+        if (initialWalletSnapshot && (!remote.accounts || !remote.goals || !remote.recurringRules)) {
+          void saveWalletDataToFirestore(user.id, {
+            accounts: remote.accounts || localAccounts,
+            goals: remote.goals || localGoals,
+            recurringRules: remote.recurringRules || localRecurring,
+          }).catch(() => {});
+        }
+        initialWalletSnapshot = false;
+      }, (error) => {
+        console.error('Wallet sync listener error:', error);
+        showToast(lang === 'si'
+          ? 'ගිණුම් Cloud එකෙන් සජීවීව sync නොවේ. Internet/Firebase rules පරීක්ෂා කරන්න.'
+          : 'Accounts are not syncing live from cloud. Check internet and Firebase rules.', 'warning');
+      });
+    } catch {}
+
+    return () => {
+      unsubTransactions();
+      unsubWalletData();
+    };
+  }, [user?.id]);
+
+  // Process due salary and other recurring entries after local and cloud data
+  // have loaded. Stable transaction IDs keep two signed-in devices in sync
+  // without adding the same scheduled entry twice.
+  useEffect(() => {
+    if (!user || walletDataReadyForUser !== user.id || recurringRules.length === 0) return;
+    const runKey = `${user.id}:${recurringDate}`;
+    if (lastProcessedRecurringDate.current === runKey) return;
+    lastProcessedRecurringDate.current = runKey;
+
+    const knownIds = new Set(transactions.map((transaction) => transaction.id));
+    const newTransactions: Transaction[] = [];
+    let updatedAccounts = accounts;
+    const updatedRules = recurringRules.map((rule) => {
+      if (!rule.active || !rule.nextDueDate || rule.nextDueDate > recurringDate) return rule;
+      let dueDate = rule.nextDueDate;
+      let processedCount = 0;
+      while (dueDate <= recurringDate && processedCount < 240) {
+        const transactionId = `auto-${rule.id}-${dueDate}`;
+        if (!knownIds.has(transactionId)) {
+          const transaction: Transaction = {
+            id: transactionId,
+            userId: user.id,
+            type: rule.type,
+            amount: rule.amount,
+            category: rule.category,
+            description: lang === 'si' ? `[ස්වයංක්‍රීය] ${rule.description}` : `[Automatic] ${rule.description}`,
+            date: dueDate,
+            paymentMethod: rule.paymentMethod,
+            accountId: rule.accountId,
+            isRecurring: true,
+            createdAt: Date.now(),
+          };
+          newTransactions.push(transaction);
+          knownIds.add(transactionId);
+          updatedAccounts = updatedAccounts.map((account) => {
+            if (account.id !== rule.accountId) return account;
+            if (rule.type === 'income') return { ...account, balance: (account.balance || 0) + rule.amount };
+            if (rule.type === 'expense') return { ...account, balance: (account.balance || 0) - rule.amount };
+            return account;
+          });
+        }
+        dueDate = nextRecurringDate(rule, dueDate);
+        processedCount += 1;
+      }
+      return dueDate !== rule.nextDueDate ? { ...rule, nextDueDate: dueDate } : rule;
+    });
+
+    const rulesChanged = updatedRules.some((rule, index) => rule !== recurringRules[index]);
+    if (newTransactions.length === 0 && !rulesChanged) return;
+    const mergedTransactions = [...newTransactions, ...transactions];
+    setTransactions(mergedTransactions);
+    saveUserTransactions(user.id, mergedTransactions);
+    setAccounts(updatedAccounts);
+    saveUserAccounts(user.id, updatedAccounts);
+    setRecurringRules(updatedRules);
+    saveUserRecurringRules(user.id, updatedRules);
+    void saveWalletDataToFirestore(user.id, { accounts: updatedAccounts, goals, recurringRules: updatedRules }).catch(() => {});
+    newTransactions.forEach((transaction) => {
+      void saveTransactionToFirestore(user.id, transaction).catch(() => {});
+    });
+    if (newTransactions.length > 0) {
+      showToast(lang === 'si' ? `ස්වයංක්‍රීය ගනුදෙනු ${newTransactions.length} ක් සටහන් විය.` : `${newTransactions.length} automatic entries were added.`, 'info');
+    }
+  }, [user?.id, walletDataReadyForUser, recurringDate, recurringRules, transactions, accounts, goals, lang]);
+
+  const handleLoginSuccess = (loggedInUser: UserAccount, token?: string | null) => {
+    let initialAccounts = getUserAccounts(loggedInUser.id);
+    if (initialAccounts.length === 0) {
+      initialAccounts = loggedInUser.authProvider === 'demo'
+        ? getDefaultAccounts(loggedInUser.id)
+        : getEmptyDefaultAccounts(loggedInUser.id);
+      saveUserAccounts(loggedInUser.id, initialAccounts);
+    }
+    setAccounts(initialAccounts);
+    setUser(loggedInUser);
+    setActiveUser(loggedInUser);
+    if (token) setCachedAccessToken(token);
+    setActiveTab('dashboard');
+    saveUserToFirestore(loggedInUser, {
+      accounts: initialAccounts,
+      goals: getUserGoals(loggedInUser.id),
+      recurringRules: getUserRecurringRules(loggedInUser.id),
+    }).catch(() => {});
+    showToast(lang === 'si' ? `ආයුබෝවන්, ${loggedInUser.name}! සාර්ථකව පිවිසෙන ලදී.` : `Welcome, ${loggedInUser.name}! You are signed in.`, 'success');
+  };
+
+  const handleLogout = async () => {
+    try {
+      await firebaseLogout();
+    } catch {}
+    setActiveUser(null);
+    setUser(null);
+    setTransactions([]);
+    setAccounts([]);
+    setGoals([]);
+    setRecurringRules([]);
+  };
+
+  // Save Transaction (Add / Edit) with Account balance updates
+  const handleSaveTransaction = (txData: {
+    id?: string;
+    type: TransactionType;
+    amount: number;
+    category: CategoryId;
+    description: string;
+    date: string;
+    paymentMethod: PaymentMethod;
+    accountId: string;
+    toAccountId?: string;
+    receiptUrl?: string;
+    isRecurring?: boolean;
+    recurringFrequency?: 'daily' | 'weekly' | 'monthly';
+  }) => {
+    if (!user) return;
+
+    let updatedList: Transaction[];
+    let targetTx: Transaction;
+
+    if (txData.id) {
+      targetTx = {
+        id: txData.id,
+        userId: user.id,
+        type: txData.type,
+        amount: txData.amount,
+        category: txData.category,
+        description: txData.description,
+        date: txData.date,
+        paymentMethod: txData.paymentMethod,
+        accountId: txData.accountId,
+        toAccountId: txData.toAccountId,
+        receiptUrl: txData.receiptUrl,
+        isRecurring: txData.isRecurring,
+        createdAt: Date.now(),
+      };
+      updatedList = transactions.map((t) => (t.id === txData.id ? targetTx : t));
+      showToast(lang === 'si' ? 'වාර්තාව device එකේ යාවත්කාලීන කළා; Cloud එකට යවමින්...' : 'Record updated on this device; syncing to cloud...', 'info');
+    } else {
+      targetTx = {
+        id: generateId('tx'),
+        userId: user.id,
+        type: txData.type,
+        amount: txData.amount,
+        category: txData.category,
+        description: txData.description,
+        date: txData.date,
+        paymentMethod: txData.paymentMethod,
+        accountId: txData.accountId,
+        toAccountId: txData.toAccountId,
+        receiptUrl: txData.receiptUrl,
+        isRecurring: txData.isRecurring,
+        createdAt: Date.now(),
+      };
+      updatedList = [targetTx, ...transactions];
+      showToast(
+        txData.type === 'income'
+          ? (lang === 'si' ? 'ආදායම device එකේ සටහන් කළා; Cloud එකට යවමින්...' : 'Income saved on this device; syncing to cloud...')
+          : txData.type === 'expense'
+          ? (lang === 'si' ? 'වියදම device එකේ සටහන් කළා; Cloud එකට යවමින්...' : 'Expense saved on this device; syncing to cloud...')
+          : (lang === 'si' ? 'හුවමාරුව device එකේ සටහන් කළා; Cloud එකට යවමින්...' : 'Transfer saved on this device; syncing to cloud...'),
+        'info'
+      );
+    }
+
+    setTransactions(updatedList);
+    saveUserTransactions(user.id, updatedList);
+
+    // Update account balances
+    const updatedAccounts = accounts.map((acc) => {
+      let b = acc.balance || 0;
+      if (acc.id === txData.accountId) {
+        if (txData.type === 'expense' || txData.type === 'transfer') b -= txData.amount;
+        else if (txData.type === 'income') b += txData.amount;
+      }
+      if (txData.type === 'transfer' && txData.toAccountId && acc.id === txData.toAccountId) {
+        b += txData.amount;
+      }
+      return { ...acc, balance: b };
+    });
+    setAccounts(updatedAccounts);
+    saveUserAccounts(user.id, updatedAccounts);
+    void saveWalletDataToFirestore(user.id, { accounts: updatedAccounts, goals, recurringRules }).catch(() => {});
+
+    // Save to Firestore & Sheets in background
+    void saveTransactionToFirestore(user.id, targetTx).then(() => {
+      showToast(lang === 'si' ? 'වාර්තාව Cloud එකට sync වුණා.' : 'Record synced to cloud.', 'success');
+    }).catch((error) => {
+      console.error('Transaction cloud save failed:', error);
+      showToast(lang === 'si'
+        ? 'වාර්තාව මේ device එකේ save වුණා; Cloud sync අසාර්ථකයි. Internet/Firebase rules පරීක්ෂා කරන්න.'
+        : 'Record saved on this device, but cloud sync failed. Check internet and Firebase rules.', 'warning');
+    });
+    const token = getCachedAccessToken();
+    if (token && user.googleSheetId) {
+      syncTransactionsToGoogleSheet(token, user.googleSheetId, updatedList).catch(() => {});
+    }
+  };
+
+  // Delete transaction with UNDO support
+  const handleDeleteTransaction = (id: string) => {
+    if (!user) return;
+    const toDelete = transactions.find((t) => t.id === id);
+    if (!toDelete) return;
+
+    const updated = transactions.filter((t) => t.id !== id);
+    setTransactions(updated);
+    saveUserTransactions(user.id, updated);
+    setLastDeletedTx(toDelete);
+
+    // Reverse account balance adjustment
+    const updatedAccounts = accounts.map((acc) => {
+      let b = acc.balance || 0;
+      if (acc.id === toDelete.accountId) {
+        if (toDelete.type === 'expense' || toDelete.type === 'transfer') b += toDelete.amount;
+        else if (toDelete.type === 'income') b -= toDelete.amount;
+      }
+      if (toDelete.type === 'transfer' && toDelete.toAccountId && acc.id === toDelete.toAccountId) {
+        b -= toDelete.amount;
+      }
+      return { ...acc, balance: b };
+    });
+    setAccounts(updatedAccounts);
+    saveUserAccounts(user.id, updatedAccounts);
+    void saveWalletDataToFirestore(user.id, { accounts: updatedAccounts, goals, recurringRules }).catch(() => {});
+
+    // Remote delete
+    deleteTransactionFromFirestore(user.id, id).catch((error) => {
+      console.error('Transaction cloud delete failed:', error);
+      showToast(lang === 'si'
+        ? 'වාර්තාව device එකෙන් ඉවත් කළා; Cloud එකෙන් ඉවත් කිරීමට නොහැකි විය.'
+        : 'Record was removed on this device, but cloud deletion failed.', 'warning');
+    });
+
+    // Show toast with UNDO callback!
+    showToast(lang === 'si' ? 'වාර්තාව ඉවත් කරන ලදී.' : 'Record deleted.', 'warning', () => {
+      // UNDO: restore deleted transaction
+      const restored = [toDelete, ...updated];
+      setTransactions(restored);
+      saveUserTransactions(user.id, restored);
+      saveTransactionToFirestore(user.id, toDelete).catch((error) => {
+        console.error('Transaction cloud restore failed:', error);
+        showToast(lang === 'si' ? 'වාර්තාව නැවත Cloud එකට යැවීමට නොහැකි විය.' : 'Could not restore this record to cloud.', 'warning');
+      });
+      showToast(lang === 'si' ? 'වාර්තාව නැවත ප්‍රතිස්ථාපනය විය!' : 'Record restored!', 'success');
+    });
+  };
+
+  // Update overall budget
+  const handleUpdateBudget = (newLimit: number, categoryBudgets?: Record<string, number>) => {
+    if (!user) return;
+    updateUserBudgetLimit(user.id, newLimit, categoryBudgets);
+    const updated = {
+      ...user,
+      monthlyBudgetLimit: newLimit,
+      categoryBudgets: categoryBudgets || user.categoryBudgets,
+    };
+    setUser(updated);
+    saveUserToFirestore(updated).catch(() => {});
+  };
+
+  const handleUpdateProfile = (updates: Partial<UserAccount>) => {
+    if (!user) return;
+    const updated = { ...user, ...updates };
+    setUser(updated);
+    setActiveUser(updated);
+    saveUserToFirestore(updated).catch(() => {});
+  };
+
+  // Save Account
+  const handleSaveAccount = (account: Account) => {
+    if (!user) return;
+    const exists = accounts.some((a) => a.id === account.id);
+    const updated = exists
+      ? accounts.map((a) => (a.id === account.id ? account : a))
+      : [...accounts, account];
+    setAccounts(updated);
+    saveUserAccounts(user.id, updated);
+    void saveWalletDataToFirestore(user.id, { accounts: updated, goals, recurringRules })
+      .then(() => showToast(lang === 'si' ? 'පසුම්බිය සාර්ථකව සුරැකිණි!' : 'Account saved successfully!', 'success'))
+      .catch((error) => {
+        showToast(lang === 'si'
+          ? 'ගිණුම මේ device එකේ save වුණා; cloud sync අසාර්ථකයි. Internet එක පරීක්ෂා කරන්න.'
+          : 'Account saved on this device, but cloud sync failed. Check your connection.', 'warning');
+        console.error('Account cloud sync failed:', error);
+      });
+  };
+
+  // Save Goals
+  const handleSaveGoals = (updatedGoals: SavingsGoal[]) => {
+    if (!user) return;
+    setGoals(updatedGoals);
+    saveUserGoals(user.id, updatedGoals);
+    void saveWalletDataToFirestore(user.id, { accounts, goals: updatedGoals, recurringRules }).catch(() => {});
+    showToast(lang === 'si' ? 'ඉතිරිකිරීමේ ඉලක්ක යාවත්කාලීන විය!' : 'Savings goals updated!', 'success');
+  };
+
+  // Save Recurring Rules
+  const handleSaveRecurring = (rules: RecurringRule[]) => {
+    if (!user) return;
+    setRecurringRules(rules);
+    saveUserRecurringRules(user.id, rules);
+    void saveWalletDataToFirestore(user.id, { accounts, goals, recurringRules: rules }).catch(() => {});
+    showToast(lang === 'si' ? 'පුනරාවර්තන නීති යාවත්කාලීන විය!' : 'Recurring rules updated!', 'success');
+  };
+
+  // Reload data from storage (after backup restore or demo load)
+  const handleReloadUserData = () => {
+    if (!user) return;
+    setTransactions(getUserTransactions(user.id));
+    setAccounts(getUserAccounts(user.id));
+    setGoals(getUserGoals(user.id));
+    setRecurringRules(getUserRecurringRules(user.id));
+    const active = getActiveUser();
+    if (active) setUser(active);
+  };
+
+  // Available months for selector
+  const availableMonths = useMemo(() => getAvailableMonths(transactions), [transactions]);
+
+  // Selected period label for UI
+  const periodLabel = useMemo(() => {
+    if (selectedMonth === 'all') return lang === 'si' ? 'සියලු කාලය (All Time)' : 'All Time';
+    const match = availableMonths.find((m) => m.key === selectedMonth);
+    return match ? (lang === 'si' ? match.labelSi : match.labelEn) : selectedMonth;
+  }, [selectedMonth, availableMonths, lang]);
+
+  // Summary calculated strictly for the chosen period!
+  const summary = useMemo(
+    () => calculateSummary(transactions, selectedMonth),
+    [transactions, selectedMonth]
+  );
+
+  const budgetLimit = user?.monthlyBudgetLimit ?? 0;
+
+  // Unauthenticated screen
+  if (!user) {
+    return (
+      <div className="min-h-dvh bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans transition-colors">
+        <AuthScreen
+          onLoginSuccess={handleLoginSuccess}
+          lang={lang}
+          onToggleLang={handleToggleLang}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
+        />
+        <AndroidUpdateNotice lang={lang} />
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={lang} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-dvh bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans antialiased flex flex-col transition-colors selection:bg-indigo-500/30">
+      <AndroidUpdateNotice lang={lang} />
+      {/* Top Header */}
+      <Header
+        user={user}
+        onLogout={handleLogout}
+        onOpenAddModal={() => {
+          setEditingTransaction(null);
+          setAddModalDefaultType('expense');
+          setIsAddModalOpen(true);
+        }}
+        onOpenApkModal={() => setIsApkModalOpen(true)}
+        activeTab={activeTab}
+        setActiveTab={(t) => setActiveTab(t as any)}
+        availableMonths={availableMonths}
+        selectedMonth={selectedMonth}
+        onSelectMonth={(m) => setSelectedMonth(m)}
+        lang={lang}
+        onToggleLang={handleToggleLang}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+      />
+
+      {/* Main Content */}
+      <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-5 lg:px-8 py-4 md:py-6 pb-[calc(6rem+env(safe-area-inset-bottom))] xl:pb-12 space-y-5">
+        {/* Tab 1: Dashboard */}
+        {activeTab === 'dashboard' && (
+          <div className="space-y-5 xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(360px,0.9fr)] xl:gap-6 xl:space-y-0">
+            <SummaryCards
+              summary={summary}
+              budgetLimit={budgetLimit}
+              onUpdateBudget={(limit) => handleUpdateBudget(limit)}
+              accounts={accounts}
+              onOpenAccountsModal={() => setIsAccountsModalOpen(true)}
+              onOpenTransferModal={() => {
+                setEditingTransaction(null);
+                setAddModalDefaultType('transfer');
+                setIsAddModalOpen(true);
+              }}
+              periodLabel={periodLabel}
+              lang={lang}
+            />
+
+            {/* Recent Transactions */}
+            <div>
+              <div className="flex items-center justify-between mb-3 px-1">
+                <h2 className="text-sm md:text-base font-bold text-slate-900 dark:text-white">
+                  {lang === 'si' ? 'මෑත ගනුදෙනු වාර්තා' : 'Recent Transactions'} · <span className="text-xs text-indigo-600 dark:text-indigo-400 font-normal">{periodLabel}</span>
+                </h2>
+                <button
+                  onClick={() => setActiveTab('transactions')}
+                  className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline font-medium"
+                >
+                  {lang === 'si' ? 'සියල්ල බලන්න →' : 'View All →'}
+                </button>
+              </div>
+
+              <TransactionList
+                transactions={transactions}
+                accounts={accounts}
+                onEdit={(tx) => {
+                  setEditingTransaction(tx);
+                  setIsAddModalOpen(true);
+                }}
+                onDelete={handleDeleteTransaction}
+                onOpenAddModal={(type) => {
+                  setEditingTransaction(null);
+                  setAddModalDefaultType(type || 'expense');
+                  setIsAddModalOpen(true);
+                }}
+                onViewReceipt={(url, title) => setReceiptViewer({ url, title })}
+                activePeriod={selectedMonth}
+                lang={lang}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Tab 2: Transactions List */}
+        {activeTab === 'transactions' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between px-1">
+              <div>
+                <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+                  {lang === 'si' ? 'සියලු ආදායම්, වියදම් හා හුවමාරු වාර්තා' : 'All Transactions & Transfers'}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {lang === 'si'
+                    ? 'දිනය, කාණ්ඩය, පසුම්බිය සහ වර්ගය අනුව සෙවීම හා කළමනාකරණය'
+                    : 'Filter and manage records by date, category, account, and type'}
+                </p>
+              </div>
+            </div>
+
+            <TransactionList
+              transactions={transactions}
+              accounts={accounts}
+              onEdit={(tx) => {
+                setEditingTransaction(tx);
+                setIsAddModalOpen(true);
+              }}
+              onDelete={handleDeleteTransaction}
+              onOpenAddModal={(type) => {
+                setEditingTransaction(null);
+                setAddModalDefaultType(type || 'expense');
+                setIsAddModalOpen(true);
+              }}
+              onViewReceipt={(url, title) => setReceiptViewer({ url, title })}
+              activePeriod={selectedMonth}
+              lang={lang}
+            />
+          </div>
+        )}
+
+        {/* Tab 3: Budgets & Goals */}
+        {activeTab === 'budgets' && (
+          <BudgetsAndGoalsView
+            user={user}
+            transactions={transactions}
+            accounts={accounts}
+            goals={goals}
+            onSaveGoals={handleSaveGoals}
+            recurringRules={recurringRules}
+            onSaveRecurringRules={handleSaveRecurring}
+            onUpdateOverallBudget={handleUpdateBudget}
+            activeMonth={selectedMonth}
+            lang={lang}
+          />
+        )}
+
+        {/* Tab 4: Analytics */}
+        {activeTab === 'analytics' && (
+          <AnalyticsView
+            transactions={transactions}
+            summary={summary}
+            activePeriod={selectedMonth}
+            lang={lang}
+          />
+        )}
+
+        {/* Tab 5: Profile & Backup */}
+        {activeTab === 'profile' && (
+          <ProfileView
+            user={user}
+            transactions={transactions}
+            accounts={accounts}
+            onLogout={handleLogout}
+            onOpenApkModal={() => setIsApkModalOpen(true)}
+            onUpdateBudget={(limit) => handleUpdateBudget(limit)}
+            onUpdateProfile={handleUpdateProfile}
+            onReloadUserData={handleReloadUserData}
+            onShowToast={showToast}
+            lang={lang}
+            onToggleLang={handleToggleLang}
+            theme={theme}
+            onToggleTheme={handleToggleTheme}
+          />
+        )}
+      </main>
+
+      {/* Mobile Bottom Navigation */}
+      <BottomNav
+        activeTab={activeTab}
+        setActiveTab={(t) => setActiveTab(t as any)}
+        onOpenAddModal={() => {
+          setEditingTransaction(null);
+          setAddModalDefaultType('expense');
+          setIsAddModalOpen(true);
+        }}
+        lang={lang}
+      />
+
+      {/* Add / Edit Transaction Modal */}
+      <TransactionModal
+        isOpen={isAddModalOpen}
+        onClose={() => {
+          setIsAddModalOpen(false);
+          setEditingTransaction(null);
+        }}
+        accounts={accounts}
+        onSave={handleSaveTransaction}
+        editingTransaction={editingTransaction}
+        defaultType={addModalDefaultType}
+        lang={lang}
+      />
+
+      {/* Accounts & Wallets Modal */}
+      <AccountsModal
+        isOpen={isAccountsModalOpen}
+        onClose={() => setIsAccountsModalOpen(false)}
+        accounts={accounts}
+        onSaveAccount={handleSaveAccount}
+        onUpdateAccount={handleSaveAccount}
+        onDeleteAccount={(id) => {
+          if (!user) return;
+          const updated = accounts.filter((account) => account.id !== id);
+          setAccounts(updated);
+          saveUserAccounts(user.id, updated);
+          void saveWalletDataToFirestore(user.id, { accounts: updated, goals, recurringRules }).catch(() => {});
+        }}
+        lang={lang}
+        onOpenTransfer={() => {
+          setEditingTransaction(null);
+          setAddModalDefaultType('transfer');
+          setIsAddModalOpen(true);
+        }}
+      />
+
+      {/* Receipt Image Viewer Modal */}
+      <ReceiptModal
+        isOpen={Boolean(receiptViewer)}
+        onClose={() => setReceiptViewer(null)}
+        imageUrl={receiptViewer?.url}
+        title={receiptViewer?.title || (lang === 'si' ? 'රිසිට්පත' : 'Receipt')}
+        lang={lang}
+      />
+
+      {/* Android APK & Mobile App Export Modal */}
+      <ApkExportModal
+        isOpen={isApkModalOpen}
+        onClose={() => setIsApkModalOpen(false)}
+        lang={lang}
+      />
+
+      {/* Toast Notifications */}
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={lang} />
+    </div>
+  );
+}

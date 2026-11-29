@@ -1,0 +1,38 @@
+# Queries for finance-web connector
+
+query GetUserTransactions($userId: String!) @auth(level: USER) {
+  transactions(where: { user: { id: { eq: $userId } } }, orderBy: [{ date: DESC }]) {
+    id
+    type
+    amount
+    category
+    description
+    date
+    paymentMethod
+    receiptUrl
+    account {
+      id
+      name
+    }
+  }
+}
+
+query GetUserAccounts($userId: String!) @auth(level: USER) {
+  accounts(where: { user: { id: { eq: $userId } } }) {
+    id
+    name
+    type
+    balance
+    color
+  }
+}
+
+query GetUserGoals($userId: String!) @auth(level: USER) {
+  savingsGoals(where: { user: { id: { eq: $userId } } }) {
+    id
+    title
+    targetAmount
+    currentAmount
+    targetDate
+  }
+}

@@ -1,0 +1,47 @@
+# Firebase SQL Connect (Data Connect) Schema
+# Service: finance-manager (PostgreSQL)
+
+type User @table {
+  id: String! @col(name: "user_id")
+  name: String!
+  email: String!
+  phoneNumber: String
+  registeredAt: Date!
+  monthlyBudgetLimit: Float @default(expr: "40000.0")
+  currency: String @default(expr: "'LKR'")
+}
+
+type Account @table {
+  id: UUID! @default(expr: "uuidV4()")
+  user: User!
+  name: String!
+  type: String! # cash, bank, wallet
+  balance: Float! @default(expr: "0.0")
+  color: String @default(expr: "'#4f46e5'")
+}
+
+type Transaction @table {
+  id: UUID! @default(expr: "uuidV4()")
+  user: User!
+  account: Account!
+  type: String! # expense, income, transfer
+  amount: Float!
+  category: String! # food, travel, salary, etc.
+  description: String!
+  date: Date!
+  paymentMethod: String! # cash, card, online
+  toAccountId: UUID # for transfers
+  receiptUrl: String
+  isRecurring: Boolean @default(expr: "false")
+  createdAt: Timestamp! @default(expr: "request.time")
+}
+
+type SavingsGoal @table {
+  id: UUID! @default(expr: "uuidV4()")
+  user: User!
+  title: String!
+  targetAmount: Float!
+  currentAmount: Float! @default(expr: "0.0")
+  targetDate: Date!
+  createdAt: Timestamp! @default(expr: "request.time")
+}

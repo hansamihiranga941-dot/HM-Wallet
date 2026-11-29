@@ -1,0 +1,11 @@
+specVersion: 'v1alpha'
+serviceId: 'finance-manager'
+location: 'asia-south1'
+schema:
+  source: './schema'
+  datasource:
+    postgresql:
+      database: 'finance_db'
+      cloudSql:
+        instanceId: 'finance-postgres'
+connectorDirs: ['./connector']

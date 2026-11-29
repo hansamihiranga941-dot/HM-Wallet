@@ -1,0 +1,5 @@
+connectorId: 'finance-web'
+generate:
+  javascriptSdk:
+    outputDir: '../../src/dataconnect-generated'
+    package: '@firebase/data-connect-finance'
