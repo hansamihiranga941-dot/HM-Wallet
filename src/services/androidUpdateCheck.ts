@@ -9,7 +9,7 @@ export interface AndroidReleaseInfo {
 }
 
 // Keep this in sync with android/app/build.gradle's versionCode.
-export const CURRENT_ANDROID_VERSION_CODE = 11;
+export const CURRENT_ANDROID_VERSION_CODE = 12;
 
 export function isNewerAndroidRelease(versionCode: number): boolean {
   return Number.isInteger(versionCode) && versionCode > CURRENT_ANDROID_VERSION_CODE;

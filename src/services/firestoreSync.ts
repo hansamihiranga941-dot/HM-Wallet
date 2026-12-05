@@ -63,6 +63,7 @@ export async function saveUserToFirestore(
       photoDataUrl: user.photoDataUrl || '',
       registeredAt: user.registeredAt,
       monthlyBudgetLimit: user.monthlyBudgetLimit ?? 0,
+      monthlyIncomeLimit: user.monthlyIncomeLimit ?? 0,
       categoryBudgets: user.categoryBudgets || {},
       currency: user.currency || 'LKR',
       language: user.language || 'si',

@@ -4,8 +4,9 @@
  */
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Capacitor } from '@capacitor/core';
-import { NativeBiometric } from '@capgo/capacitor-native-biometric';
+import { BiometryType, NativeBiometric } from '@capgo/capacitor-native-biometric';
 import {
   Account,
   CategoryId,
@@ -167,6 +168,7 @@ export default function App() {
           subtitle: lang === 'si' ? 'ඔබගේ ගිණුම තහවුරු කරන්න' : 'Verify it is you',
           description: lang === 'si' ? 'Fingerprint හෝ මුහුණ භාවිත කරන්න. නැත්නම් password එක ඇතුළත් කරන්න.' : 'Use fingerprint or face, or enter your password instead.',
           maxAttempts: 5,
+          allowedBiometryTypes: [BiometryType.FINGERPRINT, BiometryType.FACE_AUTHENTICATION],
         });
         if (current) setIsAppLocked(false);
       } catch {
@@ -754,6 +756,7 @@ export default function App() {
   );
 
   const budgetLimit = user?.monthlyBudgetLimit ?? 0;
+  const incomeLimit = user?.monthlyIncomeLimit ?? 0;
 
   // Unauthenticated screen
   if (!user) {
@@ -792,7 +795,7 @@ export default function App() {
               try {
                 const available = await NativeBiometric.isAvailable();
                 if (!available.isAvailable) throw new Error('unavailable');
-                await NativeBiometric.verifyIdentity({ reason: 'Unlock HM Wallet', title: 'HM Wallet', subtitle: lang === 'si' ? 'ඔබගේ ගිණුම තහවුරු කරන්න' : 'Verify it is you', maxAttempts: 5 });
+                await NativeBiometric.verifyIdentity({ reason: 'Unlock HM Wallet', title: 'HM Wallet', subtitle: lang === 'si' ? 'ඔබගේ ගිණුම තහවුරු කරන්න' : 'Verify it is you', maxAttempts: 5, allowedBiometryTypes: [BiometryType.FINGERPRINT, BiometryType.FACE_AUTHENTICATION] });
                 setIsAppLocked(false);
               } catch {
                 setLockError(lang === 'si' ? 'Biometric unlock අසාර්ථක විය. Password එක භාවිත කරන්න.' : 'Biometric unlock failed. Please use your password.');
@@ -820,12 +823,24 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-5 lg:px-8 py-4 md:py-6 pb-[calc(6rem+env(safe-area-inset-bottom))] xl:pb-12 space-y-5">
+        <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={activeTab}
+          initial={{ opacity: 0, y: 12, rotateX: -2, scale: 0.992 }}
+          animate={{ opacity: 1, y: 0, rotateX: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -8, rotateX: 1.5, scale: 0.996 }}
+          transition={{ duration: 0.26, ease: [0.22, 0.75, 0.25, 1] }}
+          style={{ transformPerspective: 1200, transformOrigin: 'top center', backfaceVisibility: 'hidden' }}
+          className="space-y-5"
+        >
         {/* Tab 1: Dashboard */}
         {activeTab === 'dashboard' && (
           <div className="space-y-5 xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(360px,0.9fr)] xl:gap-6 xl:space-y-0">
             <SummaryCards
               summary={summary}
               budgetLimit={budgetLimit}
+              incomeLimit={incomeLimit}
+              showIncomeLimit={selectedMonth !== 'all'}
               onUpdateBudget={(limit) => handleUpdateBudget(limit)}
               accounts={accounts}
               onOpenAccountsModal={() => setIsAccountsModalOpen(true)}
@@ -953,6 +968,8 @@ export default function App() {
             onToggleTheme={handleToggleTheme}
           />
         )}
+        </motion.div>
+        </AnimatePresence>
       </main>
 
       {/* Mobile Bottom Navigation */}

@@ -20,6 +20,8 @@ import { getCurrency } from '../utils/currency.ts';
 interface SummaryCardsProps {
   summary: MonthlySummary;
   budgetLimit: number;
+  incomeLimit: number;
+  showIncomeLimit: boolean;
   onUpdateBudget: (newLimit: number) => void;
   accounts: Account[];
   onOpenAccountsModal: () => void;
@@ -31,6 +33,8 @@ interface SummaryCardsProps {
 export const SummaryCards: React.FC<SummaryCardsProps> = ({
   summary,
   budgetLimit,
+  incomeLimit,
+  showIncomeLimit,
   onUpdateBudget,
   accounts,
   onOpenAccountsModal,
@@ -223,6 +227,17 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({
           <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
             {lang === 'si' ? 'වැටුප්, දීමනා හා වෙනත්' : 'Salary, Allowance & Gifts'}
           </p>
+          {showIncomeLimit && incomeLimit > 0 && (
+            <div className="mt-3 border-t border-emerald-100 dark:border-emerald-900/50 pt-2.5">
+              <div className="mb-1.5 flex justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400">
+                <span>{lang === 'si' ? 'ආදායම් සීමාව' : 'Income limit'}</span>
+                <span className="tabular-nums">{Math.round((summary.totalIncome / incomeLimit) * 100)}% · {formatRupees(Math.max(0, incomeLimit - summary.totalIncome), false)} {lang === 'si' ? 'ඉතිරියි' : 'left'}</span>
+              </div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-emerald-100 dark:bg-slate-800">
+                <div className={`h-full rounded-full transition-all duration-500 ${summary.totalIncome >= incomeLimit ? 'bg-amber-500' : 'bg-emerald-500'}`} style={{ width: `${Math.min(100, (summary.totalIncome / incomeLimit) * 100)}%` }} />
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Total Expense Card */}

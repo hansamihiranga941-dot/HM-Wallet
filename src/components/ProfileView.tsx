@@ -33,7 +33,7 @@ import { getCurrencyName, getSupportedCurrencies, setCurrency, getCurrency } fro
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
-import { NativeBiometric } from '@capgo/capacitor-native-biometric';
+import { BiometryType, NativeBiometric } from '@capgo/capacitor-native-biometric';
 import { getAppTimeZone, getSriLankaDate, setAppTimeZone, SUPPORTED_TIMEZONES } from '../utils/finance.ts';
 import { createDailyTransactionsPdf } from '../utils/dailyTransactionsPdf.ts';
 import { isAppleMobileDevice } from '../utils/device.ts';
@@ -80,8 +80,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const t = translations[lang];
 
   const [budgetVal, setBudgetVal] = useState((user.monthlyBudgetLimit ?? 0).toString());
+  const [incomeLimitVal, setIncomeLimitVal] = useState((user.monthlyIncomeLimit ?? 0).toString());
   const [selectedTimeZone, setSelectedTimeZone] = useState(user.timeZone || getAppTimeZone());
   const [budgetSaved, setBudgetSaved] = useState(false);
+  const [incomeLimitSaved, setIncomeLimitSaved] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const profileImageInputRef = useRef<HTMLInputElement>(null);
@@ -142,6 +144,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         'success'
       );
     }
+  };
+
+  const handleSaveIncomeLimit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = Number(incomeLimitVal);
+    if (!Number.isFinite(parsed) || parsed < 0) return;
+    onUpdateProfile({ monthlyIncomeLimit: parsed });
+    setIncomeLimitSaved(true);
+    window.setTimeout(() => setIncomeLimitSaved(false), 2000);
+    onShowToast(lang === 'si' ? 'මාසික ආදායම් සීමාව යාවත්කාලීන කළා.' : 'Monthly income limit updated.', 'success');
   };
 
   const handleToggleReminder = async (enabled: boolean) => {
@@ -626,13 +638,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <a
-                href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.9.1.apk"
+                href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.0.apk"
                 download
                 target="_blank"
                 rel="noreferrer"
                 className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-sm"
               >
-                GitHub APK · 1.9.1
+                GitHub APK · 1.0.0
               </a>
               <a
                 href="https://drive.google.com/uc?export=download&id=1fzTynn1T3qNJdHBoSnBM-xeWlUtY7nf3"
@@ -682,6 +694,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <span>{budgetSaved ? (lang === 'si' ? 'සුරැකිණි!' : 'Saved!') : t.setBudgetLimit}</span>
           </button>
         </form>
+        <div className="border-t border-slate-200 dark:border-slate-800 pt-4 space-y-2.5">
+          <div>
+            <h4 className="text-xs font-bold text-slate-900 dark:text-white">{lang === 'si' ? 'සමස්ත මාසික ආදායම් සීමාව' : 'Overall Monthly Income Limit'}</h4>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{lang === 'si' ? 'මාසික ආදායම මෙම සීමාවට ළඟා වූ විට පාලන පුවරුවේ ප්‍රගතිය පෙන්වයි. සීමාවක් නොමැති නම් 0 යොදන්න.' : 'Track your monthly income against this limit on the dashboard. Enter 0 for no limit.'}</p>
+          </div>
+          <form onSubmit={handleSaveIncomeLimit} className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 font-bold">{getCurrency()}</span>
+              <input type="number" min="0" step="500" value={incomeLimitVal} onChange={(e) => setIncomeLimitVal(e.target.value)} aria-label={lang === 'si' ? 'සමස්ත මාසික ආදායම් සීමාව' : 'Overall monthly income limit'} className="pl-9 pr-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 w-40 tabular-nums" />
+            </div>
+            <button type="submit" className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 rounded-xl transition-colors flex items-center gap-1.5 shadow-sm">
+              {incomeLimitSaved ? <Check size={14} className="text-emerald-100" /> : null}
+              <span>{incomeLimitSaved ? (lang === 'si' ? 'සුරැකිණි!' : 'Saved!') : (lang === 'si' ? 'සීමාව වෙනස් කරන්න' : 'Change Limit')}</span>
+            </button>
+          </form>
+        </div>
       </div>
 
       {/* Backup, Restore & CSV Card */}

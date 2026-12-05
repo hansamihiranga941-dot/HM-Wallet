@@ -103,6 +103,7 @@ export interface UserAccount {
   photoDataUrl?: string;
   registeredAt: string; // ISO string
   monthlyBudgetLimit?: number;
+  monthlyIncomeLimit?: number;
   categoryBudgets?: Record<string, number>;
   currency?: string;
   language?: 'si' | 'en' | 'es' | 'hi' | 'zh';
