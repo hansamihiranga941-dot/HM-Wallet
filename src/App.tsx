@@ -90,6 +90,7 @@ export default function App() {
   const [walletDataReadyForUser, setWalletDataReadyForUser] = useState<string | null>(null);
   const [recurringDate, setRecurringDate] = useState(() => getSriLankaDate());
   const [activeTab, setActiveTab] = useState<'dashboard' | 'transactions' | 'budgets' | 'analytics' | 'profile'>('dashboard');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   // Month / Period filter (defaults to current month in Sri Lanka e.g. '2026-11')
   const [selectedMonth, setSelectedMonth] = useState<string>(() => getSriLankaDate().slice(0, 7));
@@ -808,21 +809,17 @@ export default function App() {
       )}
       {/* Top Header */}
       <Header
-        onOpenAddModal={() => {
-          setEditingTransaction(null);
-          setAddModalDefaultType('expense');
-          setIsAddModalOpen(true);
-        }}
         activeTab={activeTab}
         setActiveTab={(t) => setActiveTab(t as any)}
         availableMonths={availableMonths}
         selectedMonth={selectedMonth}
         onSelectMonth={(m) => setSelectedMonth(m)}
         lang={lang}
+        onToggleSidebar={() => setSidebarOpen((open) => !open)}
       />
 
       {/* Main Content */}
-      <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-5 lg:pl-[250px] lg:pr-8 py-4 md:py-6 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-8 space-y-5">
+      <main className={`flex-1 w-full max-w-7xl mx-auto px-3 sm:px-5 lg:pr-8 py-4 md:py-6 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-8 space-y-5 transition-[padding] duration-300 ${sidebarOpen ? 'lg:pl-[250px]' : 'lg:pl-6'}`}>
         <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={activeTab}
@@ -982,6 +979,7 @@ export default function App() {
           setIsAddModalOpen(true);
         }}
         lang={lang}
+        sidebarOpen={sidebarOpen}
       />
 
       {/* Add / Edit Transaction Modal */}

@@ -1,25 +1,25 @@
 import React from 'react';
-import { Plus, Calendar } from 'lucide-react';
+import { Calendar, Menu } from 'lucide-react';
 import { Language, translations } from '../utils/i18n.ts';
 
 interface HeaderProps {
-  onOpenAddModal: () => void;
   activeTab: string;
   setActiveTab: (tab: any) => void;
   availableMonths: { key: string; labelSi: string; labelEn: string }[];
   selectedMonth: string;
   onSelectMonth: (month: string) => void;
   lang: Language;
+  onToggleSidebar: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
-  onOpenAddModal,
   activeTab,
   setActiveTab,
   availableMonths,
   selectedMonth,
   onSelectMonth,
   lang,
+  onToggleSidebar,
 }) => {
   const t = translations[lang];
 
@@ -38,6 +38,10 @@ export const Header: React.FC<HeaderProps> = ({
             </p>
           </div>
         </div>
+
+        <button type="button" onClick={onToggleSidebar} aria-label={lang === 'si' ? 'මෙනුව පෙන්වන්න හෝ සඟවන්න' : 'Show or hide menu'} title={lang === 'si' ? 'මෙනුව' : 'Menu'} className="hidden lg:inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white/70 text-slate-700 shadow-sm transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-600 dark:border-white/10 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:bg-indigo-500/15 dark:hover:text-indigo-300">
+          <Menu size={18} />
+        </button>
 
         {/* Month Selector */}
         <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300">
@@ -62,18 +66,6 @@ export const Header: React.FC<HeaderProps> = ({
           </select>
         </div>
 
-        {/* Action Controls */}
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5 md:gap-2">
-          {/* Quick Add Button */}
-          <button
-            onClick={onOpenAddModal}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded-xl transition-all shadow-md shadow-indigo-600/30 whitespace-nowrap"
-          >
-            <Plus size={15} />
-            <span className="hidden md:inline">{t.addTransaction}</span>
-          </button>
-
-        </div>
       </div>
     </header>
   );

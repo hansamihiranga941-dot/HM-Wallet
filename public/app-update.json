@@ -1,7 +1,7 @@
 {
-  "versionCode": 13,
-  "versionName": "1.0.1",
-  "downloadUrl": "https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.1.apk",
-  "releaseNotesSi": "Glass sidebar සහ දුරකථන තිර සඳහා අලුත් glass navigation පෙනුම.",
-  "releaseNotesEn": "Glass sidebar and refreshed glass navigation for phone screens."
+  "versionCode": 14,
+  "versionName": "1.0.2",
+  "downloadUrl": "https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.2.apk",
+  "releaseNotesSi": "Sidebar එක hamburger බොත්තමෙන් සඟවන්න හෝ පෙන්වන්න පුළුවන්. නව ගනුදෙනු බොත්තම Dashboard යටට ගෙන ගියා.",
+  "releaseNotesEn": "The sidebar can be toggled with the hamburger button. The add transaction action is now under Dashboard."
 }

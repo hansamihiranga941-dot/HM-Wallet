@@ -7,9 +7,10 @@ interface BottomNavProps {
   setActiveTab: (tab: any) => void;
   onOpenAddModal: () => void;
   lang: Language;
+  sidebarOpen: boolean;
 }
 
-export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, setActiveTab, onOpenAddModal, lang }) => {
+export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, setActiveTab, onOpenAddModal, lang, sidebarOpen }) => {
   const t = translations[lang];
   const items = [
     { id: 'dashboard', label: t.tabDashboard, Icon: Home },
@@ -33,11 +34,12 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, setActiveTab, o
 
   return (
     <>
-      {/* Glass sidebar on larger screens */}
+      {/* Collapsible glass sidebar on larger screens */}
       <aside
         aria-label={lang === 'si' ? 'ප්‍රධාන මෙනුව' : 'Main navigation'}
-        className="fixed left-4 top-1/2 z-40 hidden w-[216px] -translate-y-1/2 overflow-hidden rounded-[1.8rem] border border-white/70 bg-white/65 p-3 shadow-[0_24px_80px_rgba(15,23,42,0.2)] backdrop-blur-2xl dark:border-white/10 dark:bg-slate-950/65 lg:flex lg:flex-col"
-        style={{ left: 'max(1rem, env(safe-area-inset-left))' }}
+        aria-hidden={!sidebarOpen}
+        className={`fixed left-4 top-[4.5rem] z-40 hidden w-[216px] overflow-hidden rounded-[1.5rem] border border-white/60 bg-white/75 p-3 shadow-[0_18px_55px_rgba(15,23,42,0.24)] backdrop-blur-2xl transition-all duration-300 dark:border-white/10 dark:bg-slate-950/75 lg:flex lg:flex-col ${sidebarOpen ? 'translate-x-0 opacity-100' : 'pointer-events-none -translate-x-[120%] opacity-0'}`}
+        style={{ left: 'max(1rem, env(safe-area-inset-left))', maxHeight: 'calc(100dvh - 6rem)' }}
       >
         <div className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-cyan-400/15 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-10 -left-8 h-36 w-36 rounded-full bg-violet-500/15 blur-3xl" />
@@ -50,7 +52,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, setActiveTab, o
         </div>
 
         <nav className="relative flex flex-col gap-1" aria-label={lang === 'si' ? 'පිටු' : 'Pages'}>
-          {items.slice(0, 2).map(({ id, label, Icon }) => {
+          {items.slice(0, 1).map(({ id, label, Icon }) => {
             const active = activeTab === id;
             return (
               <button key={id} type="button" onClick={() => setActiveTab(id)} aria-current={active ? 'page' : undefined}
@@ -62,13 +64,12 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, setActiveTab, o
             );
           })}
 
-          <div className="my-1 flex items-center gap-2 px-2">
-            <span className="h-px flex-1 bg-slate-300/55 dark:bg-white/10" />
+          <div className="flex items-center gap-3 rounded-xl px-3 py-1.5">
             {addButton()}
-            <span className="h-px flex-1 bg-slate-300/55 dark:bg-white/10" />
+            <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">{t.addTransaction}</span>
           </div>
 
-          {items.slice(2).map(({ id, label, Icon }) => {
+          {items.slice(1).map(({ id, label, Icon }) => {
             const active = activeTab === id;
             return (
               <button key={id} type="button" onClick={() => setActiveTab(id)} aria-current={active ? 'page' : undefined}
