@@ -20,6 +20,7 @@ android/local.properties
 android/app/src/main/assets/public/
 **/build/
 *.apk
+!release/hm-wallet-1.9.0.apk
 *.aab
 *.jks
 *.keystore

@@ -584,7 +584,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
             </div>
             <a
-              href="https://github.com/hansamihiranga941-dot/HM-Wallet/releases/download/v1.9.0/HM-Wallet-1.9.0.apk"
+              href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.9.0.apk"
               download
               target="_blank"
               rel="noreferrer"

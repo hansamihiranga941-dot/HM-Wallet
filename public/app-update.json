@@ -1,7 +1,7 @@
 {
   "versionCode": 10,
   "versionName": "1.9.0",
-  "downloadUrl": "https://github.com/hansamihiranga941-dot/HM-Wallet/releases/download/v1.9.0/HM-Wallet-1.9.0.apk",
+  "downloadUrl": "https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.9.0.apk",
   "releaseNotesSi": "Fingerprint / Face unlock වැඩිදියුණු කිරීම්, අද දවසේ ගනුදෙනු share කිරීම සහ backup තිරය English භාෂාවෙන්.",
   "releaseNotesEn": "Improved fingerprint / face unlock, share today’s transactions, and English-only backup tools."
 }
