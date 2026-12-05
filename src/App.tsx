@@ -90,7 +90,6 @@ export default function App() {
   const [walletDataReadyForUser, setWalletDataReadyForUser] = useState<string | null>(null);
   const [recurringDate, setRecurringDate] = useState(() => getSriLankaDate());
   const [activeTab, setActiveTab] = useState<'dashboard' | 'transactions' | 'budgets' | 'analytics' | 'profile'>('dashboard');
-  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   // Month / Period filter (defaults to current month in Sri Lanka e.g. '2026-11')
   const [selectedMonth, setSelectedMonth] = useState<string>(() => getSriLankaDate().slice(0, 7));
@@ -167,9 +166,9 @@ export default function App() {
         await NativeBiometric.verifyIdentity({
           reason: 'Unlock HM Wallet', title: 'HM Wallet',
           subtitle: lang === 'si' ? 'ඔබගේ ගිණුම තහවුරු කරන්න' : 'Verify it is you',
-          description: lang === 'si' ? 'Fingerprint හෝ මුහුණ භාවිත කරන්න. නැත්නම් password එක ඇතුළත් කරන්න.' : 'Use fingerprint or face, or enter your password instead.',
+          description: lang === 'si' ? 'Fingerprint භාවිත කරන්න. නැත්නම් password එක ඇතුළත් කරන්න.' : 'Use your fingerprint, or enter your password instead.',
           maxAttempts: 5,
-          allowedBiometryTypes: [BiometryType.FINGERPRINT, BiometryType.FACE_AUTHENTICATION],
+          allowedBiometryTypes: [BiometryType.FINGERPRINT],
         });
         if (current) setIsAppLocked(false);
       } catch {
@@ -796,12 +795,12 @@ export default function App() {
               try {
                 const available = await NativeBiometric.isAvailable();
                 if (!available.isAvailable) throw new Error('unavailable');
-                await NativeBiometric.verifyIdentity({ reason: 'Unlock HM Wallet', title: 'HM Wallet', subtitle: lang === 'si' ? 'ඔබගේ ගිණුම තහවුරු කරන්න' : 'Verify it is you', maxAttempts: 5, allowedBiometryTypes: [BiometryType.FINGERPRINT, BiometryType.FACE_AUTHENTICATION] });
+                await NativeBiometric.verifyIdentity({ reason: 'Unlock HM Wallet', title: 'HM Wallet', subtitle: lang === 'si' ? 'ඔබගේ ගිණුම තහවුරු කරන්න' : 'Verify it is you', maxAttempts: 5, allowedBiometryTypes: [BiometryType.FINGERPRINT] });
                 setIsAppLocked(false);
               } catch {
                 setLockError(lang === 'si' ? 'Biometric unlock අසාර්ථක විය. Password එක භාවිත කරන්න.' : 'Biometric unlock failed. Please use your password.');
               }
-            }} className="min-h-11 w-full rounded-xl border border-indigo-400/50 bg-indigo-500/10 text-sm font-semibold text-indigo-200">{lang === 'si' ? 'Fingerprint / Face unlock' : 'Unlock with fingerprint / face'}</button>}
+            }} className="min-h-11 w-full rounded-xl border border-indigo-400/50 bg-indigo-500/10 text-sm font-semibold text-indigo-200">{lang === 'si' ? 'Fingerprint භාවිතයෙන් ඇතුළු වන්න' : 'Unlock with fingerprint'}</button>}
             <button disabled={isUnlocking} className="min-h-12 w-full rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-sm font-bold disabled:opacity-60">{isUnlocking ? (lang === 'si' ? 'පරීක්ෂා කරමින්...' : 'Checking...') : (lang === 'si' ? 'ඇතුළු වන්න' : 'Unlock')}</button>
             <button type="button" onClick={handleLogout} className="w-full py-2 text-xs font-semibold text-slate-400 hover:text-white">{lang === 'si' ? 'ගිණුමෙන් ඉවත් වන්න' : 'Sign out'}</button>
           </form>
@@ -815,11 +814,10 @@ export default function App() {
         selectedMonth={selectedMonth}
         onSelectMonth={(m) => setSelectedMonth(m)}
         lang={lang}
-        onToggleSidebar={() => setSidebarOpen((open) => !open)}
       />
 
       {/* Main Content */}
-      <main className={`flex-1 w-full max-w-7xl mx-auto px-3 sm:px-5 lg:pr-8 py-4 md:py-6 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-8 space-y-5 transition-[padding] duration-300 ${sidebarOpen ? 'lg:pl-[250px]' : 'lg:pl-6'}`}>
+      <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-5 py-4 md:py-6 pb-[calc(6rem+env(safe-area-inset-bottom))] space-y-5">
         <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={activeTab}
@@ -979,7 +977,6 @@ export default function App() {
           setIsAddModalOpen(true);
         }}
         lang={lang}
-        sidebarOpen={sidebarOpen}
       />
 
       {/* Add / Edit Transaction Modal */}

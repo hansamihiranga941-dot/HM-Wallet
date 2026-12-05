@@ -610,15 +610,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
               {user.appLockEnabled && Capacitor.getPlatform() === 'android' && (
                 <div className="flex items-center justify-between gap-3 border-t border-emerald-200 pt-3 dark:border-emerald-900/50">
-                  <div><div className="text-xs font-semibold text-slate-800 dark:text-slate-100">{lang === 'si' ? 'Fingerprint / Face unlock' : 'Fingerprint / face unlock'}</div><div className="mt-0.5 text-[10px] text-slate-500">{lang === 'si' ? 'Phone එකේ biometric lock තිබේ නම් භාවිත කරන්න. Password එකත් fallback ලෙස තියේ.' : 'Uses your phone’s biometrics when available. Password remains as a fallback.'}</div></div>
+                  <div><div className="text-xs font-semibold text-slate-800 dark:text-slate-100">Fingerprint unlock</div><div className="mt-0.5 text-[10px] text-slate-500">{lang === 'si' ? 'Fingerprint භාවිත කරන්න. Password එකත් fallback ලෙස තියේ.' : 'Use your fingerprint. Password remains available as a fallback.'}</div></div>
                   <button type="button" role="switch" aria-checked={Boolean(user.appBiometricsEnabled)} onClick={async () => {
                     if (user.appBiometricsEnabled) { onUpdateProfile({ appBiometricsEnabled: false }); return; }
                     try {
                       const availability = await NativeBiometric.isAvailable();
-                      if (!availability.isAvailable) { onShowToast(lang === 'si' ? 'මෙම device එකේ fingerprint හෝ face lock සකසා නැත.' : 'Set up fingerprint or face unlock on this device first.', 'warning'); return; }
+                      if (!availability.isAvailable || (availability.biometryType !== BiometryType.FINGERPRINT && availability.biometryType !== BiometryType.MULTIPLE)) { onShowToast(lang === 'si' ? 'මෙම device එකේ fingerprint සකසා නැත.' : 'Set up fingerprint unlock on this device first.', 'warning'); return; }
+                      await NativeBiometric.verifyIdentity({ reason: 'Enable HM Wallet fingerprint unlock', title: 'HM Wallet', subtitle: lang === 'si' ? 'Fingerprint එක තහවුරු කරන්න' : 'Confirm your fingerprint', maxAttempts: 5, allowedBiometryTypes: [BiometryType.FINGERPRINT] });
                       onUpdateProfile({ appBiometricsEnabled: true });
-                      onShowToast(lang === 'si' ? 'Biometric unlock සක්‍රිය කළා.' : 'Biometric unlock enabled.', 'success');
-                    } catch { onShowToast(lang === 'si' ? 'Biometric lock පරීක්ෂා කළ නොහැකි විය.' : 'Could not check biometric availability.', 'error'); }
+                      onShowToast(lang === 'si' ? 'Fingerprint unlock සක්‍රිය කළා.' : 'Fingerprint unlock enabled.', 'success');
+                    } catch { onShowToast(lang === 'si' ? 'Fingerprint පරීක්ෂාව අසාර්ථකයි. නැවත උත්සාහ කරන්න.' : 'Fingerprint check failed. Please try again.', 'error'); }
                   }} className={`rounded-full px-3 py-2 text-xs font-bold ${user.appBiometricsEnabled ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200'}`}>{user.appBiometricsEnabled ? (lang === 'si' ? 'සක්‍රියයි' : 'On') : (lang === 'si' ? 'අක්‍රියයි' : 'Off')}</button>
                 </div>
               )}
@@ -638,13 +639,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <a
-                href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.2.apk"
+                href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.3.apk"
                 download
                 target="_blank"
                 rel="noreferrer"
                 className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-sm"
               >
-                GitHub APK · 1.0.2
+                GitHub APK · 1.0.3
               </a>
               <a
                 href="https://drive.google.com/uc?export=download&id=1fzTynn1T3qNJdHBoSnBM-xeWlUtY7nf3"
