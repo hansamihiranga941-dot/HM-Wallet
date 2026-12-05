@@ -15,7 +15,9 @@
   "dependencies": {
     "@capacitor/android": "^8.6.2",
     "@capacitor/core": "^8.6.2",
+    "@capacitor/filesystem": "^8.1.6",
     "@capacitor/local-notifications": "^8.3.1",
+    "@capacitor/share": "^8.0.3",
     "@capgo/capacitor-native-biometric": "^8.3.6",
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",

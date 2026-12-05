@@ -24,7 +24,6 @@ import { Account, Transaction, UserAccount } from '../types/finance.ts';
 import {
   exportFullBackupJson,
   exportTransactionsToCsv,
-  exportTransactionsForDateToCsv,
   importFullBackupJson,
   getInitialDemoTransactions,
   saveUserTransactions,
@@ -32,8 +31,11 @@ import {
 import { Language, languageOptions, translations } from '../utils/i18n.ts';
 import { getCurrencyName, getSupportedCurrencies, setCurrency, getCurrency } from '../utils/currency.ts';
 import { Capacitor } from '@capacitor/core';
+import { Directory, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import { NativeBiometric } from '@capgo/capacitor-native-biometric';
 import { getAppTimeZone, getSriLankaDate, setAppTimeZone, SUPPORTED_TIMEZONES } from '../utils/finance.ts';
+import { createDailyTransactionsPdf } from '../utils/dailyTransactionsPdf.ts';
 import {
   getReminderSettings,
   saveReminderSettings,
@@ -258,33 +260,68 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     onShowToast('CSV exported successfully.', 'success');
   };
 
-  const handleDownloadTodayCsv = async () => {
+  const handleShareTodayPdf = async () => {
     const today = getSriLankaDate(new Date(), user.timeZone || getAppTimeZone());
-    if (!transactions.some((transaction) => transaction.date === today)) {
+    const todaysTransactions = transactions.filter((transaction) => transaction.date === today);
+    if (!todaysTransactions.length) {
       onShowToast('There are no transactions for today to export.', 'info');
       return;
     }
-    const csv = exportTransactionsForDateToCsv(transactions, user.name, today);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const file = new File([blob], `hm-wallet-today-${today}.csv`, { type: 'text/csv' });
-    if (navigator.share && navigator.canShare?.({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file], title: `HM Wallet — ${today}` });
-        onShowToast('Today’s transaction report shared.', 'success');
+
+    try {
+      const blob = await createDailyTransactionsPdf(
+        todaysTransactions,
+        user.name,
+        today,
+        user.currency || getCurrency(),
+        lang === 'si' ? 'si' : 'en',
+        accounts,
+      );
+      const fileName = `hm-wallet-today-${today}.pdf`;
+      const file = new File([blob], fileName, { type: 'application/pdf' });
+
+      if (Capacitor.isNativePlatform()) {
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        let binaryString = '';
+        const chunkSize = 0x8000;
+        for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+          binaryString += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+        }
+        const savedFile = await Filesystem.writeFile({
+          path: fileName,
+          data: btoa(binaryString),
+          directory: Directory.Cache,
+        });
+        await Share.share({
+          title: `HM Wallet — ${today}`,
+          text: `HM Wallet daily transactions for ${today}`,
+          url: savedFile.uri,
+          dialogTitle: 'Share daily report',
+        });
+        onShowToast('Today’s PDF report is ready to share.', 'success');
         return;
-      } catch (error) {
-        if (error instanceof Error && error.name === 'AbortError') return;
       }
+
+      if (navigator.share && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: `HM Wallet — ${today}` });
+        onShowToast('Today’s PDF report shared.', 'success');
+        return;
+      }
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      onShowToast('Today’s PDF report downloaded.', 'success');
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') return;
+      onShowToast(error instanceof Error ? error.message : 'Could not prepare the daily PDF report.', 'error');
     }
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = file.name;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    onShowToast('Today’s transaction report downloaded.', 'success');
   };
 
   const handleDownloadJsonBackup = () => {
@@ -583,15 +620,26 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 {lang === 'si' ? 'දුරකථනයට ස්ථාපනය' : 'Install on Phone'}
               </div>
             </div>
-            <a
-              href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.9.0.apk"
-              download
-              target="_blank"
-              rel="noreferrer"
-              className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-sm"
-            >
-              {lang === 'si' ? 'බාගන්න' : 'Download'}
-            </a>
+            <div className="flex items-center gap-2 shrink-0">
+              <a
+                href="https://drive.google.com/uc?export=download&id=1fzTynn1T3qNJdHBoSnBM-xeWlUtY7nf3"
+                download
+                target="_blank"
+                rel="noreferrer"
+                className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-sm"
+              >
+                Google Drive
+              </a>
+              <a
+                href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.9.1.apk"
+                download
+                target="_blank"
+                rel="noreferrer"
+                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 text-white text-xs font-bold shadow-sm"
+              >
+                GitHub APK
+              </a>
+            </div>
           </div>
         </div>
       </div>
@@ -694,14 +742,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <Download size={18} className="text-emerald-500 shrink-0" />
           </button>
 
-          {/* Today's CSV Export */}
+          {/* Today's PDF Export */}
           <button
-            onClick={handleDownloadTodayCsv}
+            onClick={handleShareTodayPdf}
             className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-violet-400 dark:hover:border-violet-600 text-left transition-all flex items-center justify-between"
           >
             <div>
-              <div className="text-xs font-bold text-slate-900 dark:text-white">Export Today’s Transactions</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Income, expenses &amp; transfers for today only</div>
+              <div className="text-xs font-bold text-slate-900 dark:text-white">Share Today’s Transactions (PDF)</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Share or download a PDF of today’s income, expenses &amp; transfers</div>
             </div>
             <Send size={18} className="text-violet-500 shrink-0" />
           </button>
