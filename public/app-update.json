@@ -1,7 +1,7 @@
 {
-  "versionCode": 12,
-  "versionName": "1.0.0",
-  "downloadUrl": "https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.0.apk",
-  "releaseNotesSi": "මාසික ආදායම් සීමාව, නව පිටු මාරු animations සහ වැඩිදියුණු කළ Android Face Unlock.",
-  "releaseNotesEn": "Monthly income limit, smoother page transitions, and improved Android face unlock."
+  "versionCode": 13,
+  "versionName": "1.0.1",
+  "downloadUrl": "https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.1.apk",
+  "releaseNotesSi": "Glass sidebar සහ දුරකථන තිර සඳහා අලුත් glass navigation පෙනුම.",
+  "releaseNotesEn": "Glass sidebar and refreshed glass navigation for phone screens."
 }

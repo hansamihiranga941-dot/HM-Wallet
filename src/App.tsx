@@ -822,7 +822,7 @@ export default function App() {
       />
 
       {/* Main Content */}
-      <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-5 lg:px-8 py-4 md:py-6 pb-[calc(6rem+env(safe-area-inset-bottom))] xl:pb-12 space-y-5">
+      <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-5 lg:pl-[250px] lg:pr-8 py-4 md:py-6 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-8 space-y-5">
         <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={activeTab}

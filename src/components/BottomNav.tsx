@@ -9,84 +9,94 @@ interface BottomNavProps {
   lang: Language;
 }
 
-export const BottomNav: React.FC<BottomNavProps> = ({
-  activeTab,
-  setActiveTab,
-  onOpenAddModal,
-  lang,
-}) => {
+export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, setActiveTab, onOpenAddModal, lang }) => {
   const t = translations[lang];
+  const items = [
+    { id: 'dashboard', label: t.tabDashboard, Icon: Home },
+    { id: 'transactions', label: t.tabTransactions, Icon: ListOrdered },
+    { id: 'budgets', label: t.tabBudgets, Icon: Target },
+    { id: 'analytics', label: t.tabAnalytics, Icon: PieChart },
+    { id: 'profile', label: t.tabProfile, Icon: User },
+  ];
+
+  const addButton = (mobile = false) => (
+    <button
+      type="button"
+      onClick={onOpenAddModal}
+      aria-label={t.addTransaction}
+      title={t.addTransaction}
+      className={`flex shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-indigo-600 to-violet-500 text-white shadow-lg shadow-indigo-600/40 ring-1 ring-white/30 active:scale-95 transition-transform ${mobile ? 'h-11 w-11' : 'h-12 w-12'}`}
+    >
+      <Plus size={22} strokeWidth={2.5} />
+    </button>
+  );
 
   return (
-    <nav className="xl:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-950/95 backdrop-blur-lg border-t border-slate-200 dark:border-slate-800/80 px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] flex items-center justify-around transition-colors">
-      <button
-        onClick={() => setActiveTab('dashboard')}
-        className={`flex flex-col items-center justify-center min-w-[48px] min-h-[44px] transition-colors ${
-          activeTab === 'dashboard'
-            ? 'text-indigo-600 dark:text-indigo-400 font-bold'
-            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-        }`}
+    <>
+      {/* Glass sidebar on larger screens */}
+      <aside
+        aria-label={lang === 'si' ? 'ප්‍රධාන මෙනුව' : 'Main navigation'}
+        className="fixed left-4 top-1/2 z-40 hidden w-[216px] -translate-y-1/2 overflow-hidden rounded-[1.8rem] border border-white/70 bg-white/65 p-3 shadow-[0_24px_80px_rgba(15,23,42,0.2)] backdrop-blur-2xl dark:border-white/10 dark:bg-slate-950/65 lg:flex lg:flex-col"
+        style={{ left: 'max(1rem, env(safe-area-inset-left))' }}
       >
-        <Home size={18} />
-        <span className="text-[10px] mt-0.5">{t.tabDashboard}</span>
-      </button>
+        <div className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-cyan-400/15 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-10 -left-8 h-36 w-36 rounded-full bg-violet-500/15 blur-3xl" />
+        <div className="relative mb-4 flex items-center gap-2.5 rounded-2xl border border-white/50 bg-white/35 p-2 dark:border-white/5 dark:bg-slate-900/35">
+          <img src="/hm-wallet-logo.jpg" alt="HM Wallet" className="h-10 w-10 shrink-0 rounded-xl bg-slate-950 object-contain shadow-md shadow-indigo-950/20" />
+          <div className="min-w-0">
+            <div className="truncate text-sm font-extrabold tracking-tight text-slate-900 dark:text-white">HM Wallet</div>
+            <div className="text-[9px] font-semibold uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">HM Nexa</div>
+          </div>
+        </div>
 
-      <button
-        onClick={() => setActiveTab('transactions')}
-        className={`flex flex-col items-center justify-center min-w-[48px] min-h-[44px] transition-colors ${
-          activeTab === 'transactions'
-            ? 'text-indigo-600 dark:text-indigo-400 font-bold'
-            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-        }`}
-      >
-        <ListOrdered size={18} />
-        <span className="text-[10px] mt-0.5">{t.tabTransactions}</span>
-      </button>
+        <nav className="relative flex flex-col gap-1" aria-label={lang === 'si' ? 'පිටු' : 'Pages'}>
+          {items.slice(0, 2).map(({ id, label, Icon }) => {
+            const active = activeTab === id;
+            return (
+              <button key={id} type="button" onClick={() => setActiveTab(id)} aria-current={active ? 'page' : undefined}
+                className={`group flex min-h-11 items-center gap-3 rounded-xl px-3 text-left text-xs font-semibold transition-all duration-200 ${active ? 'bg-indigo-500/10 text-indigo-700 ring-1 ring-indigo-500/15 dark:bg-indigo-400/10 dark:text-indigo-300' : 'text-slate-600 hover:bg-white/55 hover:text-slate-950 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-white'}`}>
+                <Icon size={17} className={active ? 'text-indigo-600 dark:text-indigo-300' : 'text-slate-400 group-hover:text-indigo-500'} />
+                <span className="flex-1 truncate">{label}</span>
+                {active && <span className="h-1.5 w-1.5 rounded-full bg-indigo-500 shadow-[0_0_10px_rgba(99,102,241,0.8)]" />}
+              </button>
+            );
+          })}
 
-      {/* Floating Center Action Button */}
-      <button
-        onClick={onOpenAddModal}
-        aria-label={t.addTransaction}
-        className="flex items-center justify-center w-11 h-11 rounded-full bg-gradient-to-tr from-indigo-600 to-violet-500 text-white shadow-lg shadow-indigo-600/40 -mt-4 active:scale-95 transition-transform"
-      >
-        <Plus size={22} />
-      </button>
+          <div className="my-1 flex items-center gap-2 px-2">
+            <span className="h-px flex-1 bg-slate-300/55 dark:bg-white/10" />
+            {addButton()}
+            <span className="h-px flex-1 bg-slate-300/55 dark:bg-white/10" />
+          </div>
 
-      <button
-        onClick={() => setActiveTab('budgets')}
-        className={`flex flex-col items-center justify-center min-w-[48px] min-h-[44px] transition-colors ${
-          activeTab === 'budgets'
-            ? 'text-indigo-600 dark:text-indigo-400 font-bold'
-            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-        }`}
-      >
-        <Target size={18} />
-        <span className="text-[10px] mt-0.5">{t.tabBudgets}</span>
-      </button>
+          {items.slice(2).map(({ id, label, Icon }) => {
+            const active = activeTab === id;
+            return (
+              <button key={id} type="button" onClick={() => setActiveTab(id)} aria-current={active ? 'page' : undefined}
+                className={`group flex min-h-11 items-center gap-3 rounded-xl px-3 text-left text-xs font-semibold transition-all duration-200 ${active ? 'bg-indigo-500/10 text-indigo-700 ring-1 ring-indigo-500/15 dark:bg-indigo-400/10 dark:text-indigo-300' : 'text-slate-600 hover:bg-white/55 hover:text-slate-950 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-white'}`}>
+                <Icon size={17} className={active ? 'text-indigo-600 dark:text-indigo-300' : 'text-slate-400 group-hover:text-indigo-500'} />
+                <span className="flex-1 truncate">{label}</span>
+                {active && <span className="h-1.5 w-1.5 rounded-full bg-indigo-500 shadow-[0_0_10px_rgba(99,102,241,0.8)]" />}
+              </button>
+            );
+          })}
+        </nav>
+        <div className="relative mt-3 border-t border-slate-300/50 px-2 pt-3 text-[9px] font-medium text-slate-400 dark:border-white/10 dark:text-slate-500">
+          {lang === 'si' ? 'ඔබේ මුදල් සැලසුම' : 'Your money, in balance'}
+        </div>
+      </aside>
 
-      <button
-        onClick={() => setActiveTab('analytics')}
-        className={`flex flex-col items-center justify-center min-w-[48px] min-h-[44px] transition-colors ${
-          activeTab === 'analytics'
-            ? 'text-indigo-600 dark:text-indigo-400 font-bold'
-            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-        }`}
-      >
-        <PieChart size={18} />
-        <span className="text-[10px] mt-0.5">{t.tabAnalytics}</span>
-      </button>
-
-      <button
-        onClick={() => setActiveTab('profile')}
-        className={`flex flex-col items-center justify-center min-w-[48px] min-h-[44px] transition-colors ${
-          activeTab === 'profile'
-            ? 'text-indigo-600 dark:text-indigo-400 font-bold'
-            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-        }`}
-      >
-        <User size={18} />
-        <span className="text-[10px] mt-0.5">{t.tabProfile}</span>
-      </button>
-    </nav>
+      {/* Compact floating glass dock on phones */}
+      <nav aria-label={lang === 'si' ? 'ප්‍රධාන මෙනුව' : 'Main navigation'} className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 flex items-center justify-between gap-1 rounded-[1.35rem] border border-white/70 bg-white/70 px-2 py-2 shadow-[0_16px_50px_rgba(15,23,42,0.22)] backdrop-blur-2xl dark:border-white/10 dark:bg-slate-950/70 lg:hidden">
+        {items.slice(0, 2).map(({ id, label, Icon }) => {
+          const active = activeTab === id;
+          return <button key={id} type="button" onClick={() => setActiveTab(id)} aria-current={active ? 'page' : undefined} className={`flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl transition-colors ${active ? 'text-indigo-600 dark:text-indigo-300' : 'text-slate-500 dark:text-slate-400'}`}><Icon size={18} /><span className="max-w-full truncate px-0.5 text-[9px] font-semibold">{label}</span></button>;
+        })}
+        <div className="flex shrink-0 items-center justify-center px-0.5">{addButton(true)}</div>
+        {items.slice(2).map(({ id, label, Icon }) => {
+          const active = activeTab === id;
+          return <button key={id} type="button" onClick={() => setActiveTab(id)} aria-current={active ? 'page' : undefined} className={`flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl transition-colors ${active ? 'text-indigo-600 dark:text-indigo-300' : 'text-slate-500 dark:text-slate-400'}`}><Icon size={18} /><span className="max-w-full truncate px-0.5 text-[9px] font-semibold">{label}</span></button>;
+        })}
+      </nav>
+    </>
   );
 };

@@ -62,60 +62,6 @@ export const Header: React.FC<HeaderProps> = ({
           </select>
         </div>
 
-        {/* Desktop Navigation */}
-        <nav className="hidden xl:flex items-center gap-1 bg-slate-100 dark:bg-slate-900/60 p-1 rounded-xl border border-slate-200 dark:border-slate-800 text-xs">
-          <button
-            onClick={() => setActiveTab('dashboard')}
-            className={`px-3 py-1.5 font-medium rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'dashboard'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            }`}
-          >
-            {t.tabDashboard}
-          </button>
-          <button
-            onClick={() => setActiveTab('transactions')}
-            className={`px-3 py-1.5 font-medium rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'transactions'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            }`}
-          >
-            {t.tabTransactions}
-          </button>
-          <button
-            onClick={() => setActiveTab('budgets')}
-            className={`px-3 py-1.5 font-medium rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'budgets'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            }`}
-          >
-            {t.tabBudgets}
-          </button>
-          <button
-            onClick={() => setActiveTab('analytics')}
-            className={`px-3 py-1.5 font-medium rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'analytics'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            }`}
-          >
-            {t.tabAnalytics}
-          </button>
-          <button
-            onClick={() => setActiveTab('profile')}
-            className={`px-3 py-1.5 font-medium rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'profile'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            }`}
-          >
-            {t.tabProfile}
-          </button>
-        </nav>
-
         {/* Action Controls */}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5 md:gap-2">
           {/* Quick Add Button */}
