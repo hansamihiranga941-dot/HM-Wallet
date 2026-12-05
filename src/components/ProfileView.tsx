@@ -614,7 +614,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           )}
 
           {/* Install HM Wallet on mobile */}
-          {Capacitor.isNativePlatform() || !isAppleMobileDevice() ? <div className="p-3.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 flex items-center justify-between sm:col-span-2">
+          {Capacitor.getPlatform() === 'ios' ? null : isAppleMobileDevice() ? <div className="p-3.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 sm:col-span-2 text-sm text-slate-700 dark:text-slate-200">
+            <div className="font-bold">{lang === 'si' ? 'iPhone / iPad සඳහා HM Wallet එක්කරගන්න' : 'Add HM Wallet on iPhone / iPad'}</div>
+            <p className="mt-1 text-xs">{lang === 'si' ? 'Safari වලින් මෙම වෙබ් අඩවිය විවෘත කර Share බොත්තම තට්ටු කර “Add to Home Screen” තෝරන්න.' : 'Open this website in Safari, tap Share, then choose “Add to Home Screen”.'}</p>
+          </div> : <div className="p-3.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 flex items-center justify-between sm:col-span-2">
             <div>
               <div className="text-xs font-bold text-indigo-950 dark:text-indigo-200">{t.apkDownload}</div>
               <div className="text-[11px] text-indigo-700/80 dark:text-indigo-300/80 mt-0.5">
@@ -641,9 +644,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 Google Drive
               </a>
             </div>
-          </div> : <div className="p-3.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 sm:col-span-2 text-sm text-slate-700 dark:text-slate-200">
-            <div className="font-bold">{lang === 'si' ? 'iPhone / iPad සඳහා HM Wallet එක්කරගන්න' : 'Add HM Wallet on iPhone / iPad'}</div>
-            <p className="mt-1 text-xs">{lang === 'si' ? 'Safari වලින් මෙම වෙබ් අඩවිය විවෘත කර Share බොත්තම තට්ටු කර “Add to Home Screen” තෝරන්න.' : 'Open this website in Safari, tap Share, then choose “Add to Home Screen”.'}</p>
           </div>}
         </div>
       </div>
