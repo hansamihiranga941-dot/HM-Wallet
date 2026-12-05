@@ -105,7 +105,7 @@ export interface UserAccount {
   monthlyBudgetLimit?: number;
   categoryBudgets?: Record<string, number>;
   currency?: string;
-  language?: 'si' | 'en';
+  language?: 'si' | 'en' | 'es' | 'hi' | 'zh';
   theme?: 'dark' | 'light';
   timeZone?: string;
   googleSheetId?: string;
@@ -115,6 +115,8 @@ export interface UserAccount {
   salt?: string;
   reminderEnabled?: boolean;
   reminderTime?: string;
+  appLockEnabled?: boolean;
+  appBiometricsEnabled?: boolean;
 }
 
 export interface RegisteredUserRecord {

@@ -607,19 +607,19 @@ export function updateUserBudgetLimit(userId: string, limit: number, categoryBud
 // CSV export for transactions with Formula Injection Prevention and UTF-8 BOM
 export function exportTransactionsToCsv(transactions: Transaction[], userName: string): string {
   const headers = [
-    'දිනය (Date)',
-    'වර්ගය (Type)',
-    'කාණ්ඩය (Category)',
-    'විස්තරය (Description)',
-    'මුදල (Amount LKR)',
-    'ගෙවීම් ක්‍රමය (Payment)',
-    'ගිණුම (Account ID)',
+    'Date',
+    'Type',
+    'Category',
+    'Description',
+    'Amount',
+    'Payment Method',
+    'Account ID',
   ];
 
   const rows = transactions.map((t) => [
     sanitizeCsvCell(t.date),
     sanitizeCsvCell(
-      t.type === 'income' ? 'ආදායම (Income)' : t.type === 'expense' ? 'වියදම (Expense)' : 'හුවමාරුව (Transfer)'
+      t.type === 'income' ? 'Income' : t.type === 'expense' ? 'Expense' : 'Transfer'
     ),
     sanitizeCsvCell(t.category),
     sanitizeCsvCell(t.description || ''),
@@ -630,6 +630,10 @@ export function exportTransactionsToCsv(transactions: Transaction[], userName: s
 
   // UTF-8 Byte Order Mark (\uFEFF) ensures Excel opens Sinhala Unicode without mojibake
   return '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
+}
+
+export function exportTransactionsForDateToCsv(transactions: Transaction[], userName: string, date: string): string {
+  return exportTransactionsToCsv(transactions.filter((transaction) => transaction.date === date), userName);
 }
 
 // CSV export for registered users sheet
@@ -684,7 +688,7 @@ export function importFullBackupJson(userId: string, jsonString: string): { succ
     const parsed = JSON.parse(jsonString);
     const validation = validateBackupJson(parsed);
     if (!validation.valid || !validation.data) {
-      return { success: false, message: validation.error || 'අවලංගු උපස්ථ ගොනුවකි.' };
+      return { success: false, message: validation.error || 'Invalid backup file.' };
     }
 
     const { transactions, accounts, savingsGoals, recurringRules, user } = validation.data;
@@ -697,8 +701,8 @@ export function importFullBackupJson(userId: string, jsonString: string): { succ
       updateUserBudgetLimit(userId, user.monthlyBudgetLimit, user.categoryBudgets);
     }
 
-    return { success: true, message: 'උපස්ථ දත්ත සාර්ථකව ප්‍රතිස්ථාපනය කරන ලදී!' };
+    return { success: true, message: 'Backup restored successfully.' };
   } catch (err: any) {
-    return { success: false, message: 'ගොනුව කියවීමේ දෝෂයක්: ' + (err.message || '') };
+    return { success: false, message: 'Could not read the backup file: ' + (err.message || '') };
   }
 }

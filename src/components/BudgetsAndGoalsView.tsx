@@ -28,6 +28,7 @@ import { CategoryIcon } from './CategoryIcon.tsx';
 import { generateId } from '../utils/security.ts';
 import { Language, translations } from '../utils/i18n.ts';
 import { nextMonthlySalaryDate } from '../utils/recurringDates.ts';
+import { getCurrency } from '../utils/currency.ts';
 
 interface BudgetsAndGoalsViewProps {
   user: UserAccount;
@@ -350,7 +351,7 @@ export const BudgetsAndGoalsView: React.FC<BudgetsAndGoalsViewProps> = ({
                     <span>{isSi ? 'වියදම:' : 'Spent:'} {formatRupees(spent, false)}</span>
                     <button
                       onClick={() => {
-                        const val = prompt(isSi ? `${cat.nameSi} සඳහා මාසික සීමාව (රුපියල්):` : `Monthly limit for ${cat.nameEn} (LKR):`, '10000');
+                        const val = prompt(isSi ? `${cat.nameSi} සඳහා මාසික සීමාව (${getCurrency()}):` : `Monthly limit for ${cat.nameEn} (${getCurrency()}):`, '10000');
                         if (val && !isNaN(parseFloat(val))) {
                           handleUpdateCategoryLimit(cat.id, parseFloat(val));
                         }
@@ -407,14 +408,14 @@ export const BudgetsAndGoalsView: React.FC<BudgetsAndGoalsViewProps> = ({
               <input
                 type="number"
                 required
-                placeholder={isSi ? 'ඉලක්ක මුදල (රුපියල්)' : 'Target amount (LKR)'}
+                placeholder={isSi ? `ඉලක්ක මුදල (${getCurrency()})` : `Target amount (${getCurrency()})`}
                 value={newGoalTarget}
                 onChange={(e) => setNewGoalTarget(e.target.value)}
                 className="w-full px-3 py-2 text-xs rounded-xl bg-slate-900 border border-slate-800 text-white focus:outline-none focus:border-emerald-500"
               />
               <input
                 type="number"
-                placeholder={isSi ? 'දැනට ඉතිරි මුදල (රුපියල්)' : 'Amount already saved (LKR)'}
+                placeholder={isSi ? `දැනට ඉතිරි මුදල (${getCurrency()})` : `Amount already saved (${getCurrency()})`}
                 value={newGoalSaved}
                 onChange={(e) => setNewGoalSaved(e.target.value)}
                 className="w-full px-3 py-2 text-xs rounded-xl bg-slate-900 border border-slate-800 text-white focus:outline-none focus:border-emerald-500"
@@ -496,7 +497,7 @@ export const BudgetsAndGoalsView: React.FC<BudgetsAndGoalsViewProps> = ({
                   <div className="flex items-center gap-1.5 pt-1">
                     <input
                       type="number"
-                      placeholder={isSi ? 'මුදල (රු.)' : 'Amount (LKR)'}
+                      placeholder={isSi ? `මුදල (${getCurrency()})` : `Amount (${getCurrency()})`}
                       value={depositAmount}
                       onChange={(e) => setDepositAmount(e.target.value)}
                       className="flex-1 px-2.5 py-1 text-xs rounded-lg bg-slate-900 border border-slate-700 text-white"
@@ -569,7 +570,7 @@ export const BudgetsAndGoalsView: React.FC<BudgetsAndGoalsViewProps> = ({
               <input
                 type="number"
                 required
-                placeholder={isSi ? 'මුදල (රුපියල්)' : 'Amount (LKR)'}
+                placeholder={isSi ? `මුදල (${getCurrency()})` : `Amount (${getCurrency()})`}
                 value={recAmount}
                 onChange={(e) => setRecAmount(e.target.value)}
                 className="w-full px-3 py-2 text-xs rounded-xl bg-slate-900 border border-slate-800 text-white"
@@ -671,7 +672,7 @@ export const BudgetsAndGoalsView: React.FC<BudgetsAndGoalsViewProps> = ({
             <h4 className="text-sm font-bold text-white">{isSi ? 'මාසික වැටුප වෙනස් කරන්න' : 'Edit monthly salary'}</h4>
             <div className="grid grid-cols-2 gap-3">
               <label className="text-xs text-slate-300">
-                {isSi ? 'වැටුප් මුදල (රු.)' : 'Salary amount (LKR)'}
+                {isSi ? `වැටුප් මුදල (${getCurrency()})` : `Salary amount (${getCurrency()})`}
                 <input required min="1" step="0.01" type="number" value={salaryAmount} onChange={(e) => setSalaryAmount(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />
               </label>
               <label className="text-xs text-slate-300">

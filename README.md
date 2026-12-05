@@ -36,6 +36,14 @@ On Windows, build the debug APK from the `android` directory with `gradlew.bat a
 
 The Firebase web app configuration is in `firebase-applet-config.json`. Firestore access rules are in `firestore.rules`. Sign in to the correct Firebase project with Firebase CLI before deploying hosting or rules.
 
+## Android releases
+
+Pushing a version tag such as `v1.9.0` builds the Android APK and publishes it as a GitHub Release asset. The direct download link for HM Wallet 1.9.0 is:
+
+`https://github.com/hansamihiranga941-dot/HM-Wallet/releases/download/v1.9.0/HM-Wallet-1.9.0.apk`
+
+The Firebase Hosting site remains available at `https://hmwallet-01.web.app/`. Deploy website changes to Firebase Hosting with `npm run deploy:firebase` after signing in to the Firebase project.
+
 ## Tests
 
 ```sh

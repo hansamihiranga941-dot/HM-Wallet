@@ -116,17 +116,17 @@ export function validatePassword(password: string): { valid: boolean; messageSi:
  */
 export function validateBackupJson(data: any): { valid: boolean; data?: StoredBackupData; error?: string } {
   if (!data || typeof data !== 'object') {
-    return { valid: false, error: 'අවලංගු JSON ගොනුවකි (Invalid JSON structure).' };
+    return { valid: false, error: 'Invalid JSON structure.' };
   }
 
   if (!Array.isArray(data.transactions)) {
-    return { valid: false, error: 'ගනුදෙනු දත්ත (transactions array) හමු නොවීය.' };
+    return { valid: false, error: 'Transactions array is missing.' };
   }
 
   // Validate transaction structure
   for (const t of data.transactions) {
     if (!t.id || typeof t.amount !== 'number' || !t.type || !t.date) {
-      return { valid: false, error: 'ගනුදෙනු වාර්තාවල දෝෂයක් ඇත (Corrupted transaction records).' };
+      return { valid: false, error: 'One or more transaction records are invalid.' };
     }
   }
 

@@ -34,13 +34,14 @@ import {
   generateSalt,
   hashPassword,
   isValidEmail,
-  isValidPhoneNumber,
   validatePassword,
 } from '../utils/security.ts';
 import { sendSignupToAdminSheet } from '../services/adminSheetWebhook.ts';
-import { Language, translations } from '../utils/i18n.ts';
+import { Language, languageOptions, translations } from '../utils/i18n.ts';
 import { getSriLankaDate } from '../utils/finance.ts';
+import { getCurrencyForCountry, getCurrencyName, getSupportedCurrencies, setCurrency } from '../utils/currency.ts';
 import { nextMonthlySalaryDate } from '../utils/recurringDates.ts';
+import { isValidInternationalPhone, normalizeInternationalPhone, PHONE_COUNTRIES } from '../utils/phoneCountries.ts';
 import { createEmailPasswordUser, sendFirebasePasswordResetEmail, signInEmailPasswordUser } from '../lib/firebase.ts';
 import {
   saveUserToFirestore,
@@ -53,6 +54,7 @@ interface AuthScreenProps {
   onLoginSuccess: (user: UserAccount, accessToken?: string | null) => void;
   lang: Language;
   onToggleLang: () => void;
+  onChangeLanguage: (language: Language) => void;
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
 }
@@ -61,6 +63,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   onLoginSuccess,
   lang,
   onToggleLang,
+  onChangeLanguage,
   theme,
   onToggleTheme,
 }) => {
@@ -79,6 +82,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [birthDate, setBirthDate] = useState(''); // YYYY-MM-DD from input[type="date"]
   const [email, setEmail] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
+  const [phoneCountryIso, setPhoneCountryIso] = useState('LK');
+  const [customPhoneDialCode, setCustomPhoneDialCode] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showSignupPassword, setShowSignupPassword] = useState(false);
@@ -95,6 +100,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     formattedBirthDate: string;
   } | null>(null);
   const [onboardingBudgetStr, setOnboardingBudgetStr] = useState('');
+  const [onboardingCurrency, setOnboardingCurrency] = useState('LKR');
   const [salarySetupChoice, setSalarySetupChoice] = useState<'yes' | 'no'>('no');
   const [salaryAmountStr, setSalaryAmountStr] = useState('');
   const [salaryDayStr, setSalaryDayStr] = useState('25');
@@ -121,12 +127,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         : 'Could not send the reset email. Please try again. If the problem continues, call 076-1788245.');
     }
   };
-
-  const whatsappSupportUrl = `https://wa.me/94761788245?text=${encodeURIComponent(
-    lang === 'si'
-      ? 'HM Wallet ගිණුමේ මුරපදය නැවත සකස් කිරීමට උදව් අවශ්‍යයි. මගේ ලියාපදිංචි Email ලිපිනය ලබා දෙන්නම්.'
-      : 'I need help resetting my HM Wallet password. I can provide my registered email address.'
-  )}`;
 
   // Format YYYY-MM-DD to DD/MM/YYYY {දිනය/මාසය/අවුරුද්ද}
   const formatBirthDate = (isoDate: string): string => {
@@ -318,13 +318,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     }
 
     // 4. Validate Phone Number
-    const rawPhone = phoneNumber.replace(/[\s()-]/g, '');
-    const cleanPhone = rawPhone.startsWith('+94') ? `0${rawPhone.slice(3)}` : rawPhone.startsWith('94') ? `0${rawPhone.slice(2)}` : rawPhone;
-    if (!isValidPhoneNumber(cleanPhone)) {
+    const selectedPhoneCountry = PHONE_COUNTRIES.find((country) => country.iso === phoneCountryIso) || PHONE_COUNTRIES[0];
+    const dialCode = phoneCountryIso === 'OTHER' ? (customPhoneDialCode.startsWith('+') ? customPhoneDialCode : `+${customPhoneDialCode}`) : selectedPhoneCountry.dialCode;
+    const cleanPhone = normalizeInternationalPhone(dialCode, phoneNumber);
+    if (!isValidInternationalPhone(cleanPhone)) {
       setErrorMsg(
         lang === 'si'
-          ? 'කරුණාකර වලංගු ශ්‍රී ලාංකික දුරකථන අංකයක් ඇතුළත් කරන්න (උදා: 0771234567).'
-          : 'Please enter a valid phone number (e.g., 0771234567).'
+          ? 'රටේ කේතය තෝරා වලංගු දුරකථන අංකයක් ඇතුළත් කරන්න.'
+          : 'Choose a country code and enter a valid phone number.'
       );
       return;
     }
@@ -385,7 +386,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         console.warn('Could not get a Firebase token for the signup notification:', error);
         return '';
       });
-      finalUser = { ...user, id: firebaseUser.uid, monthlyBudgetLimit: budgetLimit, authProvider: 'firebase-password' };
+      finalUser = { ...user, id: firebaseUser.uid, monthlyBudgetLimit: budgetLimit, language: lang, currency: onboardingCurrency, authProvider: 'firebase-password' };
+      setCurrency(onboardingCurrency);
       const localMatch = getStoredUsers().find((entry) => entry.user.email.trim().toLowerCase() === user.email);
       if (localMatch && localMatch.user.id !== firebaseUser.uid) {
         // Keep this device's existing balances and transactions when the same
@@ -459,17 +461,22 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col justify-center items-center p-4 selection:bg-indigo-500/30 selection:text-indigo-200 transition-colors">
+    <div className="hm-auth-scene relative min-h-dvh overflow-x-hidden overflow-y-auto bg-slate-50 dark:bg-slate-950 flex flex-col justify-center items-center p-4 sm:p-6 selection:bg-indigo-500/30 selection:text-indigo-200 transition-colors">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="hm-auth-glow hm-auth-glow-a" />
+        <div className="hm-auth-glow hm-auth-glow-b" />
+        <div className="hm-auth-grid" />
+      </div>
+      <div className="relative z-10 w-full max-w-6xl">
       {/* Top Utility Controls (Language & Theme Switchers) */}
-      <div className="w-full max-w-md flex items-center justify-between mb-4 px-2">
+      <div className="w-full flex items-center justify-between mb-4 px-1 sm:px-2">
         {/* Language Switcher */}
-        <button
-          onClick={onToggleLang}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 shadow-sm hover:border-indigo-500 transition-all"
-        >
+        <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 shadow-sm">
           <Globe className="w-3.5 h-3.5 text-indigo-500" />
-          <span>{lang === 'si' ? '🇬🇧 English' : '🇱🇰 සිංහල'}</span>
-        </button>
+          <select aria-label={lang === 'si' ? 'භාෂාව තෝරන්න' : 'Choose language'} value={lang} onChange={(event) => onChangeLanguage(event.target.value as Language)} className="max-w-36 bg-transparent outline-none">
+            {languageOptions.map((option) => <option key={option.code} value={option.code}>{option.flag} {option.nativeName}</option>)}
+          </select>
+        </label>
 
         {/* Theme Switcher */}
         <button
@@ -490,13 +497,39 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         </button>
       </div>
 
-      <div className="w-full max-w-md bg-white dark:bg-slate-900/95 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl backdrop-blur-xl transition-all">
+      <div className="grid md:grid-cols-[0.9fr_1.1fr] items-center gap-7 lg:gap-12">
+      <section className="hidden md:block text-center md:text-left px-3 lg:px-8" aria-label="HM Wallet introduction">
+        <div className="hm-wallet-stage mx-auto md:mx-0 mb-9">
+          <div className="hm-wallet-orbit hm-wallet-orbit-one" />
+          <div className="hm-wallet-orbit hm-wallet-orbit-two" />
+          <div className="hm-wallet-platform" />
+          <div className="hm-wallet-logo-card">
+            <img src="/hm-wallet-logo.jpg" alt="HM Wallet" className="h-full w-full rounded-[1.65rem] object-cover" />
+          </div>
+          <div className="hm-wallet-light hm-wallet-light-one" />
+          <div className="hm-wallet-light hm-wallet-light-two" />
+        </div>
+        <p className="mb-3 text-xs font-bold uppercase tracking-[0.28em] text-indigo-500 dark:text-cyan-300">HM NEXA · PERSONAL FINANCE</p>
+        <h2 className="text-4xl lg:text-5xl font-black leading-tight tracking-tight text-slate-900 dark:text-white">
+          {lang === 'si' ? <>ඔබේ මුදල්.<br /><span className="bg-gradient-to-r from-fuchsia-500 via-indigo-500 to-cyan-400 bg-clip-text text-transparent">ඔබේ පාලනය.</span></> : <>Your money.<br /><span className="bg-gradient-to-r from-fuchsia-500 via-indigo-500 to-cyan-400 bg-clip-text text-transparent">Your control.</span></>}
+        </h2>
+        <p className="mt-4 max-w-md text-sm leading-7 text-slate-600 dark:text-slate-300">
+          {lang === 'si' ? 'ආදායම්, වියදම් සහ ඉතුරුම් එකම තැනකින් පහසුවෙන් කළමනාකරණය කරන්න.' : 'Manage income, expenses, and savings together in one clear, easy-to-use place.'}
+        </p>
+        <div className="mt-7 flex flex-wrap justify-center md:justify-start gap-2">
+          {[lang === 'si' ? 'සජීවී දත්ත සමමුහුර්තය' : 'Live data sync', lang === 'si' ? 'සිංහල · English' : 'Sinhala · English', lang === 'si' ? 'ඔබේම අයවැය' : 'Your own budget'].map((item) => (
+            <span key={item} className="rounded-full border border-slate-200/80 bg-white/70 px-3 py-1.5 text-[11px] font-semibold text-slate-600 shadow-sm backdrop-blur dark:border-white/10 dark:bg-white/5 dark:text-slate-300">{item}</span>
+          ))}
+        </div>
+      </section>
+
+      <div className="w-full max-w-xl mx-auto bg-white/90 dark:bg-slate-900/80 border border-slate-200/80 dark:border-white/10 rounded-[2rem] p-5 sm:p-8 lg:p-9 shadow-[0_28px_90px_-35px_rgba(79,70,229,0.32)] backdrop-blur-2xl transition-all">
         {/* Branding & Title */}
         <div className="flex flex-col items-center text-center mb-6">
           <img
             src="/hm-wallet-logo.jpg"
             alt="HM Wallet logo"
-            className="w-24 h-24 rounded-2xl object-contain bg-slate-950 shadow-lg shadow-indigo-500/25 mb-3.5"
+            className="hm-auth-logo w-24 h-24 rounded-[1.4rem] object-contain bg-slate-950 shadow-lg shadow-indigo-500/25 mb-3.5"
           />
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
             {t.appTitle}
@@ -600,17 +633,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             </div>
 
             <div className="flex justify-end -mt-2">
-              <a href={whatsappSupportUrl} target="_blank" rel="noopener noreferrer" className="min-h-11 px-1 inline-flex items-center text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
-                {lang === 'si' ? 'මුරපදය අමතකද?' : 'Forgot password?'}
-              </a>
-            </div>
-            <p className="-mt-2 text-center text-[10px] leading-4 text-slate-500 dark:text-slate-400">
-              <span>{lang === 'si' ? 'WhatsApp හරහා උදව් ඉල්ලන්න. නැත්නම් ' : 'Need help on WhatsApp? Or '}</span>
-              <button type="button" onClick={handleForgotPassword} className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
-                {lang === 'si' ? 'Email reset link එකක් ගන්න' : 'send a reset email'}
+              <button type="button" onClick={handleForgotPassword} className="min-h-11 px-1 inline-flex items-center text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
+                {lang === 'si' ? 'Email reset link එකක් ගන්න' : 'Get an email reset link'}
               </button>
-              <span>{lang === 'si' ? ' පුළුවන්. පැරණි password එක නැවත ලබාගත නොහැක.' : '. Old passwords cannot be retrieved.'}</span>
-            </p>
+            </div>
 
             <button
               type="submit"
@@ -695,25 +721,50 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 {t.phoneNumber}
               </label>
-              <div className="relative">
-                <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <div className="relative flex overflow-hidden rounded-xl border border-slate-200 bg-slate-50 transition focus-within:ring-2 focus-within:ring-indigo-500/50 dark:border-slate-800 dark:bg-slate-950/70">
+                <Phone className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-indigo-500" />
+                <select
+                  aria-label={lang === 'si' ? 'රට සහ දුරකථන කේතය' : 'Country and calling code'}
+                  value={phoneCountryIso}
+                  onChange={(e) => {
+                    const countryIso = e.target.value;
+                    setPhoneCountryIso(countryIso);
+                    const suggestedCurrency = getCurrencyForCountry(countryIso);
+                    if (suggestedCurrency) setOnboardingCurrency(suggestedCurrency);
+                  }}
+                  className={`${phoneCountryIso === 'OTHER' ? 'w-[53%]' : 'w-[58%]'} min-w-0 appearance-none border-r border-slate-200 bg-transparent py-2 pl-10 pr-1 text-[10px] font-semibold text-slate-800 outline-none dark:border-slate-800 dark:text-slate-200 sm:text-xs`}
+                >
+                  {PHONE_COUNTRIES.map((country) => <option key={country.iso} value={country.iso} className="bg-white text-slate-900 dark:bg-slate-900 dark:text-white">{country.flag} {country.name} ({country.dialCode})</option>)}
+                  <option value="OTHER" className="bg-white text-slate-900 dark:bg-slate-900 dark:text-white">🌐 {lang === 'si' ? 'වෙනත් රටක්' : 'Other country'}</option>
+                </select>
+                {phoneCountryIso === 'OTHER' && (
+                  <input
+                    type="text"
+                    inputMode="tel"
+                    aria-label={lang === 'si' ? 'රටේ ඇමතුම් කේතය' : 'Country calling code'}
+                    placeholder="+999"
+                    value={customPhoneDialCode}
+                    onChange={(e) => setCustomPhoneDialCode(e.target.value.replace(/[^\d+]/g, '').slice(0, 5))}
+                    className="w-[22%] min-w-0 border-r border-slate-200 bg-transparent px-2 text-sm text-slate-900 outline-none dark:border-slate-800 dark:text-white"
+                  />
+                )}
                 <input
                   type="tel"
                   inputMode="tel"
                   autoComplete="tel"
                   required
-                  maxLength={12}
-                  minLength={10}
-                  placeholder="0771234567"
+                  maxLength={15}
+                  minLength={7}
+                  aria-label={lang === 'si' ? 'දුරකථන අංකය' : 'Phone number'}
+                  placeholder={lang === 'si' ? 'දුරකථන අංකය' : 'Phone number'}
                   value={phoneNumber}
                   onChange={(e) => {
-                    const input = e.target.value.replace(/[^\d+]/g, '');
-                    const max = input.startsWith('+94') ? 12 : input.startsWith('94') ? 11 : 10;
-                    setPhoneNumber(input.slice(0, max));
+                    setPhoneNumber(e.target.value.replace(/\D/g, '').slice(0, 14));
                   }}
-                  className="w-full pl-10 pr-4 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                  className="w-full min-w-0 bg-transparent px-3 py-2 text-sm tracking-wide text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
                 />
               </div>
+              <p className="mt-1 text-[10px] text-slate-400">{lang === 'si' ? 'තෝරාගත් රටේ කේතය සමඟ අංකය සුරැකේ.' : 'Saved with the selected country calling code.'}</p>
             </div>
 
             {/* 5. Password */}
@@ -793,32 +844,51 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           </button>
         </div>
       </div>
+      </div>
+      </div>
 
       {/* ONBOARDING BUDGET LIMIT MODAL (Asked right after Sign Up) */}
       {pendingSignupUser && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-2xl text-slate-900 dark:text-slate-100 space-y-4">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-2xl text-slate-900 dark:text-slate-100 flex flex-col gap-4">
             <div className="flex items-center gap-3">
               <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
                 <DollarSign size={24} />
               </div>
               <div>
                 <h3 className="font-bold text-base text-slate-900 dark:text-white">
-                  {t.onboardingBudgetTitle}
+                  {lang === 'si' ? 'ලියාපදිංචි සැකසුම්' : 'Sign-up preferences'}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  {t.onboardingBudgetDesc}
+                  {lang === 'si'
+                    ? 'ඔබගේ මාසික ආදායම සහ වියදම් සීමාව තෝරාගත් මුදල් ඒකකයෙන් සකසන්න. අවශ්‍ය නැති පියවර මඟහැරිය හැක.'
+                    : 'Set your monthly income and spending limit in the selected currency. Skip any step you do not need.'}
                 </p>
               </div>
             </div>
 
-            <div className="pt-2">
+            <div className="order-1 grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                {lang === 'si' ? '1. භාෂාව' : '1. Language'}
+                <select value={lang} onChange={(e) => onChangeLanguage(e.target.value as Language)} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-950">
+                  {languageOptions.map((option) => <option key={option.code} value={option.code}>{`${option.code === lang ? '✓ ' : ''}${option.flag} ${option.nativeName}`}</option>)}
+                </select>
+              </label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                {lang === 'si' ? '2. මුදල් ඒකකය' : '2. Currency'}
+                <select value={onboardingCurrency} onChange={(e) => setOnboardingCurrency(e.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-950">
+                  {getSupportedCurrencies().map((code) => <option key={code} value={code}>{`${code === onboardingCurrency ? '✓ ' : ''}${code} · ${getCurrencyName(code, lang === 'si' ? 'si' : 'en')}`}</option>)}
+                </select>
+                <span className="mt-1 block text-[10px] font-normal text-slate-500">{lang === 'si' ? 'මුදල් අගයන් ස්වයංක්‍රීයව පරිවර්තනය නොවේ.' : 'Amounts are not converted automatically.'}</span>
+              </label>
+            </div>
+            <div className="order-4 pt-2">
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                {t.budgetLimit} ({lang === 'si' ? 'රු.' : 'LKR'})
+                {lang === 'si' ? '4. මාසික වියදම් සීමාව' : '4. Monthly expense limit'} ({onboardingCurrency})
               </label>
               <div className="relative">
                 <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
-                  {lang === 'si' ? 'රු.' : 'LKR'}
+                  {onboardingCurrency}
                 </span>
                 <input
                   type="number"
@@ -832,7 +902,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               </div>
             </div>
 
-            <section className="border-t border-slate-200 dark:border-slate-800 pt-4 space-y-3">
+            <section className="order-3 border-t border-slate-200 dark:border-slate-800 pt-4 space-y-3">
               <div>
                 <h4 className="text-sm font-bold text-slate-900 dark:text-white">
                   {lang === 'si' ? 'ඔබට මාසික වැටුපක් ලැබෙනවාද?' : 'Do you receive a monthly salary?'}
@@ -864,7 +934,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 <div className="space-y-3 rounded-2xl bg-slate-50 dark:bg-slate-950/70 p-3">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                      {lang === 'si' ? 'මාසික වැටුප' : 'Monthly salary'} ({lang === 'si' ? 'රු.' : 'LKR'})
+                      {lang === 'si' ? '3. මාසික ආදායම / වැටුප' : '3. Monthly income / salary'} ({onboardingCurrency})
                     </label>
                     <input
                       type="number"
@@ -916,10 +986,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   </p>
                 </div>
               )}
-              {onboardingError && <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">{onboardingError}</p>}
+              {onboardingError && <p role="alert" className="order-5 text-xs font-medium text-rose-600 dark:text-rose-400">{onboardingError}</p>}
             </section>
 
-            <div className="flex flex-col sm:flex-row gap-2 pt-2">
+            <div className="order-6 flex flex-col sm:flex-row gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => {

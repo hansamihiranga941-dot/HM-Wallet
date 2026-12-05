@@ -107,7 +107,7 @@ function getUpcomingReminderDates(time: string, timeZone: string, count: number)
 }
 
 /** Schedule the reminder on Android so it still arrives when the app is closed. */
-export async function syncDailyReminderNotification(lang: 'si' | 'en' = 'si'): Promise<void> {
+export async function syncDailyReminderNotification(lang: string = 'si'): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   const settings = getReminderSettings();
   await LocalNotifications.cancel({
@@ -131,7 +131,7 @@ export async function syncDailyReminderNotification(lang: 'si' | 'en' = 'si'): P
   });
 }
 
-export async function sendNativeTestReminder(lang: 'si' | 'en' = 'si'): Promise<boolean> {
+export async function sendNativeTestReminder(lang: string = 'si'): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return false;
   const permission = await requestNotificationPermission();
   if (permission !== 'granted') return false;

@@ -22,6 +22,7 @@ import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, CATEGORIES } from '../utils/cate
 import { CategoryIcon } from './CategoryIcon.tsx';
 import { getSriLankaDate } from '../utils/finance.ts';
 import { Language } from '../utils/i18n.ts';
+import { getCurrency } from '../utils/currency.ts';
 
 interface TransactionModalProps {
   isOpen: boolean;
@@ -245,11 +246,11 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
           {/* Amount Input & Quick Shortcuts */}
           <div>
             <label className="block text-xs font-medium text-slate-300 mb-1.5">
-              {isEn ? 'Amount (LKR): *' : 'මුදල (රුපියල්): *'}
+              {isEn ? `Amount (${getCurrency()}): *` : `මුදල (${getCurrency()}): *`}
             </label>
             <div className="relative">
               <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">
-                LKR
+                {getCurrency()}
               </span>
               <input
                 type="number"
@@ -299,7 +300,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                   >
                     {accounts.map((a) => (
                       <option key={a.id} value={a.id}>
-                        {a.name} (LKR {a.balance.toLocaleString()})
+                        {a.name} ({getCurrency()} {a.balance.toLocaleString()})
                       </option>
                     ))}
                   </select>
@@ -316,7 +317,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                   >
                     {accounts.map((a) => (
                       <option key={a.id} value={a.id}>
-                        {a.name} (LKR {a.balance.toLocaleString()})
+                        {a.name} ({getCurrency()} {a.balance.toLocaleString()})
                       </option>
                     ))}
                   </select>
@@ -338,7 +339,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                   >
                     {accounts.map((a) => (
                       <option key={a.id} value={a.id}>
-                        {a.name} ({isEn ? 'Balance' : 'ශේෂය'}: LKR {a.balance.toLocaleString()})
+                        {a.name} ({isEn ? 'Balance' : 'ශේෂය'}: {getCurrency()} {a.balance.toLocaleString()})
                       </option>
                     ))}
                   </select>

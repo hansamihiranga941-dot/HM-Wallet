@@ -9,7 +9,7 @@ export interface AndroidReleaseInfo {
 }
 
 // Keep this in sync with android/app/build.gradle's versionCode.
-export const CURRENT_ANDROID_VERSION_CODE = 6;
+export const CURRENT_ANDROID_VERSION_CODE = 10;
 
 export function isNewerAndroidRelease(versionCode: number): boolean {
   return Number.isInteger(versionCode) && versionCode > CURRENT_ANDROID_VERSION_CODE;
@@ -29,7 +29,7 @@ export async function checkForAndroidRelease(): Promise<AndroidReleaseInfo | nul
     throw new Error('The update information is incomplete.');
   }
   const url = new URL(release.downloadUrl);
-  if (url.protocol !== 'https:' || !['drive.google.com', 'hmwallet-01.web.app'].includes(url.hostname)) {
+  if (url.protocol !== 'https:' || !['drive.google.com', 'hmwallet-01.web.app', 'github.com'].includes(url.hostname)) {
     throw new Error('The update download address is not trusted.');
   }
   if (!isNewerAndroidRelease(release.versionCode)) return null;

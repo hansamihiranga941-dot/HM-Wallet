@@ -4,6 +4,8 @@
  */
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { NativeBiometric } from '@capgo/capacitor-native-biometric';
 import {
   Account,
   CategoryId,
@@ -48,7 +50,9 @@ import { ReceiptModal } from './components/ReceiptModal.tsx';
 import { ToastContainer, ToastMessage } from './components/Toast.tsx';
 import { ApkExportModal } from './components/ApkExportModal.tsx';
 import { AndroidUpdateNotice } from './components/AndroidUpdateNotice.tsx';
+import { GuidedTour } from './components/GuidedTour.tsx';
 import { Language, getLanguage, setLanguage, translations } from './utils/i18n.ts';
+import { getCurrency, setCurrency } from './utils/currency.ts';
 import { syncDailyReminderNotification } from './utils/notifications.ts';
 import {
   initAuth,
@@ -56,6 +60,7 @@ import {
   getCachedAccessToken,
   setCachedAccessToken,
   googleSignIn,
+  signInEmailPasswordUser,
 } from './lib/firebase.ts';
 import {
   saveUserToFirestore,
@@ -72,6 +77,11 @@ import {
 
 export default function App() {
   const [user, setUser] = useState<UserAccount | null>(() => getActiveUser());
+  const [isAppLocked, setIsAppLocked] = useState(false);
+  const [lockPassword, setLockPassword] = useState('');
+  const [lockError, setLockError] = useState('');
+  const [isUnlocking, setIsUnlocking] = useState(false);
+  const [isTourOpen, setIsTourOpen] = useState(false);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [goals, setGoals] = useState<SavingsGoal[]>([]);
@@ -121,6 +131,85 @@ export default function App() {
     const nextLang = lang === 'si' ? 'en' : 'si';
     setLangState(nextLang);
     setLanguage(nextLang);
+  };
+
+  const handleChangeLanguage = (nextLang: Language) => {
+    setLangState(nextLang);
+    setLanguage(nextLang);
+  };
+
+  useEffect(() => {
+    if (user?.language) {
+      setLangState(user.language);
+      setLanguage(user.language);
+    }
+    if (user?.currency) setCurrency(user.currency);
+  }, [user?.id, user?.language, user?.currency]);
+
+  // Optional Android-only password gate: lock at launch and whenever the app returns from background.
+  useEffect(() => {
+    if (Capacitor.getPlatform() === 'android' && user?.appLockEnabled) setIsAppLocked(true);
+    else setIsAppLocked(false);
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!isAppLocked || Capacitor.getPlatform() !== 'android' || !user?.appBiometricsEnabled) return;
+    let current = true;
+    let promptInFlight = false;
+    const promptWhenVisible = async () => {
+      if (!current || promptInFlight || document.visibilityState !== 'visible') return;
+      promptInFlight = true;
+      await new Promise((resolve) => window.setTimeout(resolve, 350));
+      if (!current || document.visibilityState !== 'visible') { promptInFlight = false; return; }
+      try {
+        await NativeBiometric.verifyIdentity({
+          reason: 'Unlock HM Wallet', title: 'HM Wallet',
+          subtitle: lang === 'si' ? 'ඔබගේ ගිණුම තහවුරු කරන්න' : 'Verify it is you',
+          description: lang === 'si' ? 'Fingerprint හෝ මුහුණ භාවිත කරන්න. නැත්නම් password එක ඇතුළත් කරන්න.' : 'Use fingerprint or face, or enter your password instead.',
+          maxAttempts: 5,
+        });
+        if (current) setIsAppLocked(false);
+      } catch {
+        // Keep password and the explicit biometric button available on failure/cancel.
+      } finally { promptInFlight = false; }
+    };
+    void promptWhenVisible();
+    document.addEventListener('visibilitychange', promptWhenVisible);
+    window.addEventListener('focus', promptWhenVisible);
+    return () => {
+      current = false;
+      document.removeEventListener('visibilitychange', promptWhenVisible);
+      window.removeEventListener('focus', promptWhenVisible);
+    };
+  }, [isAppLocked, user?.id, user?.appBiometricsEnabled, lang]);
+
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== 'android' || !user?.appLockEnabled) return;
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        setLockPassword('');
+        setLockError('');
+        setIsAppLocked(true);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, [user?.id, user?.appLockEnabled]);
+
+  const handleUnlockApp = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!user || isUnlocking) return;
+    setIsUnlocking(true);
+    setLockError('');
+    try {
+      await signInEmailPasswordUser(user.email, lockPassword);
+      setLockPassword('');
+      setIsAppLocked(false);
+    } catch {
+      setLockError(lang === 'si' ? 'මුරපදය වැරදියි. නැවත උත්සාහ කරන්න.' : 'Incorrect password. Try again.');
+    } finally {
+      setIsUnlocking(false);
+    }
   };
 
   // Android reminders use native scheduled notifications; web does not show reminders.
@@ -393,6 +482,11 @@ export default function App() {
   }, [user?.id, walletDataReadyForUser, recurringDate, recurringRules, transactions, accounts, goals, lang]);
 
   const handleLoginSuccess = (loggedInUser: UserAccount, token?: string | null) => {
+    if (loggedInUser.language) {
+      setLangState(loggedInUser.language);
+      setLanguage(loggedInUser.language);
+    }
+    setCurrency(loggedInUser.currency || getCurrency());
     let initialAccounts = getUserAccounts(loggedInUser.id);
     if (initialAccounts.length === 0) {
       initialAccounts = loggedInUser.authProvider === 'demo'
@@ -402,6 +496,7 @@ export default function App() {
     }
     setAccounts(initialAccounts);
     setUser(loggedInUser);
+    try { if (localStorage.getItem(`hmwallet_tour_complete_${loggedInUser.id}`) !== '1') setIsTourOpen(true); } catch {}
     setActiveUser(loggedInUser);
     if (token) setCachedAccessToken(token);
     setActiveTab('dashboard');
@@ -668,6 +763,7 @@ export default function App() {
           onLoginSuccess={handleLoginSuccess}
           lang={lang}
           onToggleLang={handleToggleLang}
+          onChangeLanguage={handleChangeLanguage}
           theme={theme}
           onToggleTheme={handleToggleTheme}
         />
@@ -680,25 +776,46 @@ export default function App() {
   return (
     <div className="min-h-dvh bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans antialiased flex flex-col transition-colors selection:bg-indigo-500/30">
       <AndroidUpdateNotice lang={lang} />
+      {isTourOpen && !isAppLocked && <GuidedTour lang={lang} onTabChange={(tab) => setActiveTab(tab as typeof activeTab)} onClose={() => {
+        if (user) { try { localStorage.setItem(`hmwallet_tour_complete_${user.id}`, '1'); } catch {} }
+        setIsTourOpen(false);
+      }} />}
+      {isAppLocked && user && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/95 p-5 backdrop-blur-xl" style={{ paddingTop: 'max(1.25rem, env(safe-area-inset-top))' }}>
+          <form onSubmit={handleUnlockApp} className="w-full max-w-sm space-y-4 rounded-3xl border border-slate-700 bg-slate-900 p-6 text-white shadow-2xl">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-500/15 text-indigo-300"><img src="/hm-wallet-logo.jpg" alt="HM Wallet" className="h-14 w-14 rounded-2xl object-cover" /></div>
+            <div className="text-center"><h2 className="text-lg font-bold">{lang === 'si' ? 'HM Wallet අගුළු හැරීම' : 'Unlock HM Wallet'}</h2><p className="mt-1 text-xs text-slate-400">{user.email}</p></div>
+            <label className="block text-xs font-semibold text-slate-300">{lang === 'si' ? 'මුරපදය' : 'Password'}<input autoComplete="current-password" type="password" required value={lockPassword} onChange={(e) => setLockPassword(e.target.value)} className="mt-1.5 min-h-12 w-full rounded-xl border border-slate-700 bg-slate-950 px-4 text-sm text-white outline-none focus:ring-2 focus:ring-indigo-500" /></label>
+            {lockError && <p role="alert" className="text-xs text-rose-300">{lockError}</p>}
+            {user.appBiometricsEnabled && <button type="button" onClick={async () => {
+              setLockError('');
+              try {
+                const available = await NativeBiometric.isAvailable();
+                if (!available.isAvailable) throw new Error('unavailable');
+                await NativeBiometric.verifyIdentity({ reason: 'Unlock HM Wallet', title: 'HM Wallet', subtitle: lang === 'si' ? 'ඔබගේ ගිණුම තහවුරු කරන්න' : 'Verify it is you', maxAttempts: 5 });
+                setIsAppLocked(false);
+              } catch {
+                setLockError(lang === 'si' ? 'Biometric unlock අසාර්ථක විය. Password එක භාවිත කරන්න.' : 'Biometric unlock failed. Please use your password.');
+              }
+            }} className="min-h-11 w-full rounded-xl border border-indigo-400/50 bg-indigo-500/10 text-sm font-semibold text-indigo-200">{lang === 'si' ? 'Fingerprint / Face unlock' : 'Unlock with fingerprint / face'}</button>}
+            <button disabled={isUnlocking} className="min-h-12 w-full rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-sm font-bold disabled:opacity-60">{isUnlocking ? (lang === 'si' ? 'පරීක්ෂා කරමින්...' : 'Checking...') : (lang === 'si' ? 'ඇතුළු වන්න' : 'Unlock')}</button>
+            <button type="button" onClick={handleLogout} className="w-full py-2 text-xs font-semibold text-slate-400 hover:text-white">{lang === 'si' ? 'ගිණුමෙන් ඉවත් වන්න' : 'Sign out'}</button>
+          </form>
+        </div>
+      )}
       {/* Top Header */}
       <Header
-        user={user}
-        onLogout={handleLogout}
         onOpenAddModal={() => {
           setEditingTransaction(null);
           setAddModalDefaultType('expense');
           setIsAddModalOpen(true);
         }}
-        onOpenApkModal={() => setIsApkModalOpen(true)}
         activeTab={activeTab}
         setActiveTab={(t) => setActiveTab(t as any)}
         availableMonths={availableMonths}
         selectedMonth={selectedMonth}
         onSelectMonth={(m) => setSelectedMonth(m)}
         lang={lang}
-        onToggleLang={handleToggleLang}
-        theme={theme}
-        onToggleTheme={handleToggleTheme}
       />
 
       {/* Main Content */}

@@ -24,13 +24,16 @@ import { Account, Transaction, UserAccount } from '../types/finance.ts';
 import {
   exportFullBackupJson,
   exportTransactionsToCsv,
+  exportTransactionsForDateToCsv,
   importFullBackupJson,
   getInitialDemoTransactions,
   saveUserTransactions,
 } from '../utils/storage.ts';
-import { Language, translations } from '../utils/i18n.ts';
+import { Language, languageOptions, translations } from '../utils/i18n.ts';
+import { getCurrencyName, getSupportedCurrencies, setCurrency, getCurrency } from '../utils/currency.ts';
 import { Capacitor } from '@capacitor/core';
-import { getAppTimeZone, setAppTimeZone, SUPPORTED_TIMEZONES } from '../utils/finance.ts';
+import { NativeBiometric } from '@capgo/capacitor-native-biometric';
+import { getAppTimeZone, getSriLankaDate, setAppTimeZone, SUPPORTED_TIMEZONES } from '../utils/finance.ts';
 import {
   getReminderSettings,
   saveReminderSettings,
@@ -252,10 +255,36 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    onShowToast(
-      lang === 'si' ? 'CSV වාර්තාව සාර්ථකව බාගත විය!' : 'CSV exported successfully!',
-      'success'
-    );
+    onShowToast('CSV exported successfully.', 'success');
+  };
+
+  const handleDownloadTodayCsv = async () => {
+    const today = getSriLankaDate(new Date(), user.timeZone || getAppTimeZone());
+    if (!transactions.some((transaction) => transaction.date === today)) {
+      onShowToast('There are no transactions for today to export.', 'info');
+      return;
+    }
+    const csv = exportTransactionsForDateToCsv(transactions, user.name, today);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const file = new File([blob], `hm-wallet-today-${today}.csv`, { type: 'text/csv' });
+    if (navigator.share && navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: `HM Wallet — ${today}` });
+        onShowToast('Today’s transaction report shared.', 'success');
+        return;
+      } catch (error) {
+        if (error instanceof Error && error.name === 'AbortError') return;
+      }
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    onShowToast('Today’s transaction report downloaded.', 'success');
   };
 
   const handleDownloadJsonBackup = () => {
@@ -268,10 +297,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    onShowToast(
-      lang === 'si' ? 'සම්පූර්ණ JSON උපස්ථය සාර්ථකව බාගත විය!' : 'Full JSON backup downloaded!',
-      'success'
-    );
+    onShowToast('Full JSON backup downloaded.', 'success');
   };
 
   const handleRestoreJsonBackup = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -297,10 +323,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     const initial = getInitialDemoTransactions(user.id);
     saveUserTransactions(user.id, initial);
     onReloadUserData();
-    onShowToast(
-      lang === 'si' ? 'නියැදි දත්ත සාර්ථකව ඇතුළත් කරන ලදී!' : 'Sample data loaded successfully!',
-      'success'
-    );
+    onShowToast('Sample data loaded successfully.', 'success');
   };
 
   const handleConfirmReset = () => {
@@ -308,10 +331,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     saveUserTransactions(user.id, initial);
     onReloadUserData();
     setShowResetConfirm(false);
-    onShowToast(
-      lang === 'si' ? 'දත්ත මුල් නියැදි තත්ත්වයට පත් කරන ලදී!' : 'Data reset to initial state!',
-      'success'
-    );
+    onShowToast('Data reset to the initial state.', 'success');
   };
 
   return (
@@ -469,21 +489,45 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <span>{t.preferences}</span>
         </h3>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {/* Language Switch */}
           <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
             <div>
               <div className="text-xs font-bold text-slate-900 dark:text-white">{t.languageToggle}</div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                {lang === 'si' ? 'සිංහල (Sinhala)' : 'English'}
+                {languageOptions.find((option) => option.code === lang)?.nativeName ?? 'English'}
               </div>
             </div>
-            <button
-              onClick={onToggleLang}
-              className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-indigo-600 dark:text-indigo-400 shadow-sm"
+            <select
+              aria-label={lang === 'si' ? 'භාෂාව තෝරන්න' : 'Choose language'}
+              value={lang}
+              onChange={(e) => onUpdateProfile({ language: e.target.value as Language })}
+              className="max-w-40 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-indigo-300"
             >
-              {lang === 'si' ? 'Switch to English' : 'සිංහලට මාරු වන්න'}
-            </button>
+              {languageOptions.map((option) => <option key={option.code} value={option.code}>{`${option.code === lang ? '✓ ' : ''}${option.flag} ${option.nativeName}`}</option>)}
+            </select>
+          </div>
+
+          {/* Currency preference */}
+          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-bold text-slate-900 dark:text-white">{lang === 'si' ? 'මුදල් ඒකකය' : 'Currency'}</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{user.currency || 'LKR'}</div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-500">{lang === 'si' ? 'මුදල් අගයන් ස්වයංක්‍රීයව පරිවර්තනය නොවේ.' : 'Amounts are not converted automatically.'}</div>
+            </div>
+            <select
+              aria-label={lang === 'si' ? 'මුදල් ඒකකය තෝරන්න' : 'Choose currency'}
+              value={user.currency || 'LKR'}
+              onChange={(e) => {
+                setCurrency(e.target.value);
+                onUpdateProfile({ currency: e.target.value });
+              }}
+              className="max-w-44 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-indigo-300"
+            >
+              {getSupportedCurrencies().map((code) => (
+                <option key={code} value={code}>{`${code === (user.currency || 'LKR') ? '✓ ' : ''}${code} · ${getCurrencyName(code, lang === 'si' ? 'si' : 'en')}`}</option>
+              ))}
+            </select>
           </div>
 
           {/* Theme Switch */}
@@ -503,8 +547,36 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </button>
           </div>
 
+          {user.authProvider === 'firebase-password' && (
+            <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 flex flex-col gap-3 sm:col-span-2">
+              <div className="flex items-center justify-between gap-3">
+              <div>
+                <div className="text-xs font-bold text-slate-900 dark:text-white">{lang === 'si' ? 'Android app ආරක්ෂාව' : 'Android app lock'}</div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{lang === 'si' ? 'App එකෙන් පිටවී නැවත එන විට password ඉල්ලයි.' : 'Ask for your password when returning to the app.'}</div>
+              </div>
+              <button type="button" role="switch" aria-checked={Boolean(user.appLockEnabled)} onClick={() => onUpdateProfile({ appLockEnabled: !user.appLockEnabled })} className={`rounded-full px-3 py-2 text-xs font-bold ${user.appLockEnabled ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200'}`}>
+                {user.appLockEnabled ? (lang === 'si' ? 'සක්‍රියයි' : 'On') : (lang === 'si' ? 'අක්‍රියයි' : 'Off')}
+              </button>
+              </div>
+              {user.appLockEnabled && Capacitor.getPlatform() === 'android' && (
+                <div className="flex items-center justify-between gap-3 border-t border-emerald-200 pt-3 dark:border-emerald-900/50">
+                  <div><div className="text-xs font-semibold text-slate-800 dark:text-slate-100">{lang === 'si' ? 'Fingerprint / Face unlock' : 'Fingerprint / face unlock'}</div><div className="mt-0.5 text-[10px] text-slate-500">{lang === 'si' ? 'Phone එකේ biometric lock තිබේ නම් භාවිත කරන්න. Password එකත් fallback ලෙස තියේ.' : 'Uses your phone’s biometrics when available. Password remains as a fallback.'}</div></div>
+                  <button type="button" role="switch" aria-checked={Boolean(user.appBiometricsEnabled)} onClick={async () => {
+                    if (user.appBiometricsEnabled) { onUpdateProfile({ appBiometricsEnabled: false }); return; }
+                    try {
+                      const availability = await NativeBiometric.isAvailable();
+                      if (!availability.isAvailable) { onShowToast(lang === 'si' ? 'මෙම device එකේ fingerprint හෝ face lock සකසා නැත.' : 'Set up fingerprint or face unlock on this device first.', 'warning'); return; }
+                      onUpdateProfile({ appBiometricsEnabled: true });
+                      onShowToast(lang === 'si' ? 'Biometric unlock සක්‍රිය කළා.' : 'Biometric unlock enabled.', 'success');
+                    } catch { onShowToast(lang === 'si' ? 'Biometric lock පරීක්ෂා කළ නොහැකි විය.' : 'Could not check biometric availability.', 'error'); }
+                  }} className={`rounded-full px-3 py-2 text-xs font-bold ${user.appBiometricsEnabled ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200'}`}>{user.appBiometricsEnabled ? (lang === 'si' ? 'සක්‍රියයි' : 'On') : (lang === 'si' ? 'අක්‍රියයි' : 'Off')}</button>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Android APK / Mobile App */}
-          <div className="p-3.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 flex items-center justify-between">
+          <div className="p-3.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 flex items-center justify-between sm:col-span-2">
             <div>
               <div className="text-xs font-bold text-indigo-950 dark:text-indigo-200">{t.apkDownload}</div>
               <div className="text-[11px] text-indigo-700/80 dark:text-indigo-300/80 mt-0.5">
@@ -512,7 +584,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
             </div>
             <a
-              href="https://drive.google.com/uc?export=download&id=1fzTynn1T3qNJdHBoSnBM-xeWlUtY7nf3"
+              href="https://github.com/hansamihiranga941-dot/HM-Wallet/releases/download/v1.9.0/HM-Wallet-1.9.0.apk"
               download
               target="_blank"
               rel="noreferrer"
@@ -539,7 +611,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <form onSubmit={handleSaveBudget} className="flex flex-wrap items-center gap-2 pt-1">
           <div className="relative">
             <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 font-bold">
-              {lang === 'si' ? 'රු.' : 'LKR'}
+              {getCurrency()}
             </span>
             <input
               type="number"
@@ -565,14 +637,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <ShieldCheck size={16} className="text-emerald-500" />
-            <span>{t.dataManagement}</span>
+            <span>Data Management &amp; Backup</span>
           </h3>
         </div>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          {lang === 'si'
-            ? 'ඔබගේ සියලු ගනුදෙනු, පසුම්බි, සහ ඉතිරිකිරීමේ ඉලක්ක JSON ගොනුවක් ලෙස සුරක්ෂිතව බාගත කරන්න හෝ නැවත ලබාගන්න.'
-            : 'Export or import your full database including wallets, transactions, and savings goals.'}
-        </p>
+        <p className="text-xs text-slate-500 dark:text-slate-400">Export or restore your transactions, wallets, and savings goals.</p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
           {/* JSON Full Backup */}
@@ -581,9 +649,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-600 text-left transition-all flex items-center justify-between"
           >
             <div>
-              <div className="text-xs font-bold text-slate-900 dark:text-white">{t.backupJson}</div>
+              <div className="text-xs font-bold text-slate-900 dark:text-white">Download Full JSON Backup</div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                {lang === 'si' ? 'ගනුදෙනු, ගිණුම්, ඉලක්ක සියල්ල' : 'Transactions, accounts & goals'}
+                Transactions, accounts &amp; goals
               </div>
             </div>
             <Download size={18} className="text-indigo-500 shrink-0" />
@@ -603,9 +671,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               className="w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-emerald-400 dark:hover:border-emerald-600 text-left transition-all flex items-center justify-between"
             >
               <div>
-                <div className="text-xs font-bold text-slate-900 dark:text-white">{t.restoreJson}</div>
+                <div className="text-xs font-bold text-slate-900 dark:text-white">Restore JSON Backup</div>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  {lang === 'si' ? 'කලින් බාගත කළ JSON ගොනුවකින්' : 'From previous backup file'}
+                  From a previous backup file
                 </div>
               </div>
               <Upload size={18} className="text-emerald-500 shrink-0" />
@@ -618,12 +686,24 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-emerald-400 dark:hover:border-emerald-600 text-left transition-all flex items-center justify-between"
           >
             <div>
-              <div className="text-xs font-bold text-slate-900 dark:text-white">{t.exportCsv}</div>
+              <div className="text-xs font-bold text-slate-900 dark:text-white">Export All Transactions (CSV)</div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                {lang === 'si' ? 'Excel හා Google Sheets සඳහා' : 'For Excel and Google Sheets'}
+                For Excel and Google Sheets
               </div>
             </div>
             <Download size={18} className="text-emerald-500 shrink-0" />
+          </button>
+
+          {/* Today's CSV Export */}
+          <button
+            onClick={handleDownloadTodayCsv}
+            className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-violet-400 dark:hover:border-violet-600 text-left transition-all flex items-center justify-between"
+          >
+            <div>
+              <div className="text-xs font-bold text-slate-900 dark:text-white">Export Today’s Transactions</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Income, expenses &amp; transfers for today only</div>
+            </div>
+            <Send size={18} className="text-violet-500 shrink-0" />
           </button>
 
         </div>
@@ -635,7 +715,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               onClick={handleLoadDemoData}
               className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline font-medium py-1"
             >
-              + {lang === 'si' ? 'පරීක්ෂා කිරීම සඳහා නියැදි දත්ත ඇතුළත් කරන්න' : 'Load sample demo data'}
+              + Load sample demo data
             </button>
           ) : (
             <button
@@ -643,7 +723,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               className="text-xs text-slate-500 hover:text-rose-500 flex items-center gap-1.5 transition-colors py-1"
             >
               <RotateCcw size={13} />
-              <span>{t.resetDemoData}</span>
+              <span>Reset demo data</span>
             </button>
           )}
         </div>
@@ -658,12 +738,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
             <div className="text-center space-y-1">
               <h4 className="text-base font-bold text-slate-900 dark:text-white">
-                {lang === 'si' ? 'දත්ත නැවත සකසන්නද?' : 'Reset demo data?'}
+                Reset demo data?
               </h4>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {lang === 'si'
-                  ? 'මෙමඟින් ඔබ ඇතුළත් කළ වත්මන් වාර්තා වෙනුවට මුල් නියැදි දත්ත ආදේශ වේ.'
-                  : 'This will replace your current records with initial sample data.'}
+                This will replace your current records with the initial sample data.
               </p>
             </div>
             <div className="flex items-center gap-2 pt-2">
@@ -671,13 +749,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 onClick={handleConfirmReset}
                 className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs transition-colors shadow-sm"
               >
-                {lang === 'si' ? 'ඔව්, නැවත සකසන්න' : 'Yes, Reset'}
+                Yes, Reset
               </button>
               <button
                 onClick={() => setShowResetConfirm(false)}
                 className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-semibold hover:bg-slate-200 transition-colors"
               >
-                {t.cancel}
+                Cancel
               </button>
             </div>
           </div>

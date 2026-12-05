@@ -15,6 +15,7 @@ import {
 import { Account, MonthlySummary } from '../types/finance.ts';
 import { calculateBudgetProgress, formatRupees } from '../utils/finance.ts';
 import { Language, translations } from '../utils/i18n.ts';
+import { getCurrency } from '../utils/currency.ts';
 
 interface SummaryCardsProps {
   summary: MonthlySummary;
@@ -135,7 +136,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({
             className="mt-4 pt-3.5 border-t border-white/20 dark:border-indigo-500/20 flex flex-wrap items-center gap-2 animate-in fade-in"
           >
             <label className="text-xs text-white dark:text-slate-300 w-full sm:w-auto">
-              {lang === 'si' ? 'නව මාසික වියදම් සීමාව (රුපියල්):' : 'New Monthly Limit (LKR):'}
+              {lang === 'si' ? `නව මාසික වියදම් සීමාව (${getCurrency()}):` : `New Monthly Limit (${getCurrency()}):`}
             </label>
             <input
               type="number"

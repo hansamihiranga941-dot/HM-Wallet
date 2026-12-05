@@ -7,6 +7,7 @@ import type {
   BudgetProgress,
 } from '../types/finance.ts';
 import { CATEGORIES } from './categories.ts';
+import { getCurrency } from './currency.ts';
 
 const TIMEZONE_KEY = 'app_timezone';
 
@@ -59,6 +60,16 @@ export function getSriLankaDate(date: Date = new Date(), tz?: string): string {
  * Format currency into Sri Lankan Rupees (රු.)
  */
 export function formatRupees(amount: number, showDecimals: boolean = true): string {
+  const currency = getCurrency();
+  if (currency !== 'LKR') {
+    try {
+      return new Intl.NumberFormat('en', {
+        style: 'currency', currency,
+        minimumFractionDigits: showDecimals ? 2 : 0,
+        maximumFractionDigits: showDecimals ? 2 : 0,
+      }).format(amount);
+    } catch {}
+  }
   const isNegative = amount < 0;
   const absAmount = Math.abs(amount);
   const formatted = absAmount.toLocaleString('en-US', {

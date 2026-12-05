@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
-import { Download, RefreshCw, X } from 'lucide-react';
+import { Download, X } from 'lucide-react';
 import { Language } from '../utils/i18n.ts';
 import { AndroidReleaseInfo, checkForAndroidRelease } from '../services/androidUpdateCheck.ts';
 
@@ -76,23 +76,6 @@ export const AndroidUpdateNotice: React.FC<{ lang: Language }> = ({ lang }) => {
   const hasAvailableUpdate = Boolean(release && dismissedCode !== release.versionCode);
   return (
     <>
-      <button
-        type="button"
-        onClick={() => { setDismissedCode(null); void checkNow(); }}
-        disabled={status === 'checking'}
-        className="fixed right-3 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-[70] inline-flex min-h-10 items-center gap-2 rounded-full border border-indigo-300 bg-white/95 px-3 py-2 text-[11px] font-bold text-indigo-700 shadow-lg backdrop-blur dark:border-indigo-800 dark:bg-slate-900/95 dark:text-indigo-300"
-        aria-label={lang === 'si' ? 'HM Wallet යාවත්කාලීන පරීක්ෂා කරන්න' : 'Check for HM Wallet updates'}
-      >
-        <RefreshCw className={`h-3.5 w-3.5 ${status === 'checking' ? 'animate-spin' : ''}`} />
-        {status === 'checking'
-          ? (lang === 'si' ? 'පරීක්ෂා කරමින්' : 'Checking')
-          : status === 'current'
-            ? (lang === 'si' ? 'යාවත්කාලීනයි' : 'Up to date')
-            : status === 'error'
-              ? (lang === 'si' ? 'නැවත බලන්න' : 'Try again')
-              : (lang === 'si' ? 'Update පරීක්ෂා කරන්න' : 'Check update')}
-      </button>
-
       {release && hasAvailableUpdate && (
         <div
           role="alert"

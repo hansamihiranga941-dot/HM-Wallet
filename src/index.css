@@ -25,6 +25,99 @@
   .dark {
     color-scheme: dark;
   }
+
+.hm-auth-scene {
+  isolation: isolate;
+  background-image:
+    radial-gradient(ellipse at 18% 18%, rgb(99 102 241 / 9%), transparent 34%),
+    radial-gradient(ellipse at 85% 82%, rgb(6 182 212 / 8%), transparent 32%);
+}
+.dark .hm-auth-scene {
+  background-image:
+    radial-gradient(ellipse at 18% 18%, rgb(79 70 229 / 17%), transparent 34%),
+    radial-gradient(ellipse at 85% 82%, rgb(8 145 178 / 14%), transparent 32%);
+}
+.hm-auth-glow {
+  position: absolute;
+  width: 28rem;
+  height: 28rem;
+  border-radius: 50%;
+  filter: blur(80px);
+  opacity: .13;
+  animation: hm-glow-drift 14s ease-in-out infinite alternate;
+}
+.hm-auth-glow-a { top: -14rem; left: -10rem; background: #7c3aed; }
+.hm-auth-glow-b { right: -14rem; bottom: -17rem; background: #06b6d4; animation-delay: -6s; }
+.hm-auth-grid {
+  position: absolute;
+  inset: 0;
+  opacity: .08;
+  background-image: linear-gradient(rgb(148 163 184 / 14%) 1px, transparent 1px), linear-gradient(90deg, rgb(148 163 184 / 14%) 1px, transparent 1px);
+  background-size: 46px 46px;
+  mask-image: linear-gradient(to bottom, transparent, black 24%, black 76%, transparent);
+}
+.hm-wallet-stage {
+  position: relative;
+  width: min(100%, 370px);
+  height: 300px;
+  perspective: 900px;
+  transform-style: preserve-3d;
+}
+.hm-wallet-logo-card {
+  position: absolute;
+  z-index: 2;
+  width: 190px;
+  height: 190px;
+  top: 40px;
+  left: 50%;
+  border: 1px solid rgb(255 255 255 / 30%);
+  border-radius: 1.8rem;
+  padding: 7px;
+  background: linear-gradient(145deg, rgb(255 255 255 / 85%), rgb(99 102 241 / 20%) 35%, rgb(6 182 212 / 55%));
+  box-shadow: 0 24px 60px rgb(79 70 229 / 28%), 0 0 45px rgb(6 182 212 / 18%), inset 0 1px 0 rgb(255 255 255 / 60%);
+  transform: translateX(-50%) rotateX(9deg) rotateY(-13deg) rotateZ(-3deg);
+  animation: hm-wallet-float 5.8s ease-in-out infinite;
+  transform-style: preserve-3d;
+}
+.hm-wallet-platform {
+  position: absolute;
+  width: 255px;
+  height: 62px;
+  left: 50%;
+  top: 222px;
+  border: 1px solid rgb(99 102 241 / 35%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgb(99 102 241 / 24%), rgb(6 182 212 / 9%) 54%, transparent 72%);
+  box-shadow: 0 22px 55px rgb(79 70 229 / 20%);
+  transform: translateX(-50%) rotateX(67deg);
+}
+.hm-wallet-orbit {
+  position: absolute;
+  left: 50%;
+  top: 116px;
+  width: 310px;
+  height: 128px;
+  border: 1px solid rgb(99 102 241 / 22%);
+  border-radius: 50%;
+  transform: translate(-50%, -50%) rotate(-25deg) rotateX(63deg);
+}
+.hm-wallet-orbit-two {
+  width: 350px;
+  height: 150px;
+  border-color: rgb(6 182 212 / 24%);
+  transform: translate(-50%, -50%) rotate(34deg) rotateX(63deg);
+}
+.hm-wallet-light { position: absolute; z-index: 3; width: 12px; height: 12px; border-radius: 50%; filter: blur(1px); box-shadow: 0 0 20px 5px currentColor; }
+.hm-wallet-light-one { top: 67px; right: 58px; color: #22d3ee; background: currentColor; animation: hm-light-pulse 2.8s ease-in-out infinite; }
+.hm-wallet-light-two { left: 54px; bottom: 70px; color: #d946ef; background: currentColor; animation: hm-light-pulse 3.6s ease-in-out infinite reverse; }
+.hm-auth-logo { animation: hm-logo-hover 4.4s ease-in-out infinite; }
+@keyframes hm-wallet-float { 0%, 100% { transform: translate(-50%, 0) rotateX(9deg) rotateY(-13deg) rotateZ(-3deg); } 50% { transform: translate(-50%, -12px) rotateX(12deg) rotateY(10deg) rotateZ(2deg); } }
+@keyframes hm-logo-hover { 0%, 100% { transform: translateY(0) rotateY(-4deg); } 50% { transform: translateY(-5px) rotateY(4deg); } }
+@keyframes hm-light-pulse { 0%, 100% { opacity: .45; scale: .8; } 50% { opacity: 1; scale: 1.25; } }
+@keyframes hm-glow-drift { from { transform: translate3d(0, 0, 0) scale(.94); } to { transform: translate3d(28px, 18px, 0) scale(1.08); } }
+@media (prefers-reduced-motion: reduce) {
+  .hm-auth-glow, .hm-wallet-logo-card, .hm-auth-logo, .hm-wallet-light { animation: none !important; }
+}
 }
 
 /* Custom scrollbar for mobile feel */

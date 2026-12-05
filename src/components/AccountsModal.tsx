@@ -16,6 +16,7 @@ import { Account, AccountType } from '../types/finance.ts';
 import { formatRupees } from '../utils/finance.ts';
 import { generateId } from '../utils/security.ts';
 import { Language, translations } from '../utils/i18n.ts';
+import { getCurrency } from '../utils/currency.ts';
 
 interface AccountsModalProps {
   isOpen: boolean;
@@ -435,7 +436,7 @@ export const AccountsModal: React.FC<AccountsModalProps> = ({
               <input
                 type="number"
                 step="0.01"
-                placeholder={lang === 'si' ? 'ආරම්භක ශේෂය (රුපියල්)' : 'Initial Balance (LKR)'}
+                placeholder={lang === 'si' ? `ආරම්භක ශේෂය (${getCurrency()})` : `Initial Balance (${getCurrency()})`}
                 value={balanceStr}
                 onChange={(e) => setBalanceStr(e.target.value)}
                 className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono"

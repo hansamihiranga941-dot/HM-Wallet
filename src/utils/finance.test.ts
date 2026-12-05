@@ -11,6 +11,7 @@ import {
 } from './finance.ts';
 import type { Transaction } from '../types/finance.ts';
 import { hashPassword, sanitizeCsvCell, validateBackupJson } from './security.ts';
+import { exportTransactionsForDateToCsv } from './storage.ts';
 
 const mockTransactions: Transaction[] = [
   {
@@ -189,6 +190,13 @@ test('sanitizeCsvCell prevents spreadsheet formula injection', () => {
   assert.equal(sanitizeCsvCell('+cmd|'), `\"'+cmd|\"`);
   assert.equal(sanitizeCsvCell('@SUM(A1:A10)'), `"'@SUM(A1:A10)"`);
   assert.equal(sanitizeCsvCell('Normal text'), `"Normal text"`);
+});
+
+test('daily CSV export includes only transactions for the selected date', () => {
+  const csv = exportTransactionsForDateToCsv(mockTransactions, 'Test User', '2026-11-01');
+  assert.match(csv, /Date,Type,Category,Description,Amount,Payment Method,Account ID/);
+  assert.match(csv, /2026-11-01/);
+  assert.doesNotMatch(csv, /2026-11-02/);
 });
 
 test('hashPassword produces consistent hashed string for a given salt', async () => {
