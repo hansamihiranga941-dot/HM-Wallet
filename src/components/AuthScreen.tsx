@@ -13,8 +13,10 @@ import {
   Moon,
   Globe,
   DollarSign,
+  Download,
   SkipForward,
 } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
 import { UserAccount } from '../types/finance.ts';
 import { RecurringRule } from '../types/finance.ts';
 import {
@@ -538,6 +540,30 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             {t.authSubtitle}
           </p>
         </div>
+
+        {!Capacitor.isNativePlatform() && (
+          <div className="mb-5 space-y-2">
+            <a
+              href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.9.1.apk"
+              download
+              className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-sm shadow-lg shadow-indigo-500/25 transition-all flex items-center justify-center gap-2"
+            >
+              <Download className="w-4 h-4" />
+              <span>{lang === 'si' ? 'Android APK බාගන්න · 1.9.1' : 'Download Android APK · 1.9.1'}</span>
+            </a>
+            <div className="text-center text-[11px] text-slate-500 dark:text-slate-400">
+              {lang === 'si' ? 'Google Drive හරහාත් බාගත හැකියි:' : 'Also available on Google Drive:'}{' '}
+              <a
+                href="https://drive.google.com/uc?export=download&id=1fzTynn1T3qNJdHBoSnBM-xeWlUtY7nf3"
+                target="_blank"
+                rel="noreferrer"
+                className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+              >
+                Google Drive
+              </a>
+            </div>
+          </div>
+        )}
 
         {/* 2 Tabs: Sign In | Sign Up */}
         <div className="grid grid-cols-2 gap-1.5 p-1 mb-5 bg-slate-100 dark:bg-slate-950 rounded-2xl">
