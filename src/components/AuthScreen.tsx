@@ -43,6 +43,7 @@ import { Language, languageOptions, translations } from '../utils/i18n.ts';
 import { getSriLankaDate } from '../utils/finance.ts';
 import { getCurrencyForCountry, getCurrencyName, getSupportedCurrencies, setCurrency } from '../utils/currency.ts';
 import { nextMonthlySalaryDate } from '../utils/recurringDates.ts';
+import { isAppleMobileDevice } from '../utils/device.ts';
 import { isValidInternationalPhone, normalizeInternationalPhone, PHONE_COUNTRIES } from '../utils/phoneCountries.ts';
 import { createEmailPasswordUser, sendFirebasePasswordResetEmail, signInEmailPasswordUser } from '../lib/firebase.ts';
 import {
@@ -541,7 +542,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           </p>
         </div>
 
-        {!Capacitor.isNativePlatform() && (
+        {!Capacitor.isNativePlatform() && isAppleMobileDevice() && (
+          <div className="mb-5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 p-3 text-center text-xs text-slate-700 dark:text-slate-200">
+            <div className="font-bold">{lang === 'si' ? 'iPhone / iPad සඳහා HM Wallet එක්කරගන්න' : 'Add HM Wallet on iPhone / iPad'}</div>
+            <p className="mt-1">{lang === 'si' ? 'Safari වලින් මෙම වෙබ් අඩවිය විවෘත කර Share බොත්තම තට්ටු කර “Add to Home Screen” තෝරන්න.' : 'Open this website in Safari, tap Share, then choose “Add to Home Screen”.'}</p>
+          </div>
+        )}
+        {!Capacitor.isNativePlatform() && !isAppleMobileDevice() && (
           <div className="mb-5 space-y-2">
             <a
               href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.9.1.apk"
