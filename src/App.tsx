@@ -52,7 +52,7 @@ import { ToastContainer, ToastMessage } from './components/Toast.tsx';
 import { ApkExportModal } from './components/ApkExportModal.tsx';
 import { AndroidUpdateNotice } from './components/AndroidUpdateNotice.tsx';
 import { GuidedTour } from './components/GuidedTour.tsx';
-import { Language, getLanguage, setLanguage, translations } from './utils/i18n.ts';
+import { Language, getLanguage, normalizeLanguage, setLanguage, translations } from './utils/i18n.ts';
 import { getCurrency, setCurrency } from './utils/currency.ts';
 import { syncDailyReminderNotification } from './utils/notifications.ts';
 import {
@@ -141,8 +141,9 @@ export default function App() {
 
   useEffect(() => {
     if (user?.language) {
-      setLangState(user.language);
-      setLanguage(user.language);
+      const supportedLanguage = normalizeLanguage(user.language);
+      setLangState(supportedLanguage);
+      setLanguage(supportedLanguage);
     }
     if (user?.currency) setCurrency(user.currency);
   }, [user?.id, user?.language, user?.currency]);
@@ -166,9 +167,9 @@ export default function App() {
         await NativeBiometric.verifyIdentity({
           reason: 'Unlock HM Wallet', title: 'HM Wallet',
           subtitle: lang === 'si' ? 'ඔබගේ ගිණුම තහවුරු කරන්න' : 'Verify it is you',
-          description: lang === 'si' ? 'Fingerprint භාවිත කරන්න. නැත්නම් password එක ඇතුළත් කරන්න.' : 'Use your fingerprint, or enter your password instead.',
+          description: lang === 'si' ? 'Fingerprint හෝ මුහුණ භාවිත කරන්න. නැත්නම් password එක ඇතුළත් කරන්න.' : 'Use fingerprint or face, or enter your password instead.',
           maxAttempts: 5,
-          allowedBiometryTypes: [BiometryType.FINGERPRINT],
+          allowedBiometryTypes: [BiometryType.FINGERPRINT, BiometryType.FACE_AUTHENTICATION],
         });
         if (current) setIsAppLocked(false);
       } catch {
@@ -304,7 +305,8 @@ export default function App() {
     setRecurringRules(localRecurring);
 
     // Instant cloud data sync to ensure phone and laptop data always match
-    fetchCloudUserData(user.id).then((cloud) => {
+    if (!navigator.onLine) setWalletDataReadyForUser(user.id);
+    else fetchCloudUserData(user.id).then((cloud) => {
       if (cloud.accounts && cloud.accounts.length > 0) {
         setAccounts(cloud.accounts);
         saveUserAccounts(user.id, cloud.accounts);
@@ -341,14 +343,15 @@ export default function App() {
       unsubTransactions = subscribeToUserTransactions(
         user.id,
         (remoteTxs, fromCache) => {
-          if (initialTransactionSnapshot && fromCache) {
-            // Cached snapshots are useful for display, but are not authoritative.
-            // Keep locally saved records while waiting for the server snapshot.
-            const cachedMerge = [...remoteTxs];
-            const cachedIds = new Set(remoteTxs.map((transaction) => transaction.id));
-            getUserTransactions(user.id).forEach((transaction) => {
+          if (fromCache) {
+            // A cache snapshot can be incomplete while offline. Keep locally
+            // saved transactions visible and add any cached cloud-only records.
+            const cachedMerge = getUserTransactions(user.id);
+            const cachedIds = new Set(cachedMerge.map((transaction) => transaction.id));
+            remoteTxs.forEach((transaction) => {
               if (!cachedIds.has(transaction.id)) cachedMerge.push(transaction);
             });
+            cachedMerge.sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0));
             setTransactions(cachedMerge);
             saveUserTransactions(user.id, cachedMerge);
             return;
@@ -485,8 +488,9 @@ export default function App() {
 
   const handleLoginSuccess = (loggedInUser: UserAccount, token?: string | null) => {
     if (loggedInUser.language) {
-      setLangState(loggedInUser.language);
-      setLanguage(loggedInUser.language);
+      const supportedLanguage = normalizeLanguage(loggedInUser.language);
+      setLangState(supportedLanguage);
+      setLanguage(supportedLanguage);
     }
     setCurrency(loggedInUser.currency || getCurrency());
     let initialAccounts = getUserAccounts(loggedInUser.id);
@@ -777,7 +781,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-dvh bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans antialiased flex flex-col transition-colors selection:bg-indigo-500/30">
+    <div data-active-tab={activeTab} className="hm-app-shell min-h-dvh bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans antialiased flex flex-col transition-colors selection:bg-indigo-500/30">
       <AndroidUpdateNotice lang={lang} />
       {isTourOpen && !isAppLocked && <GuidedTour lang={lang} onTabChange={(tab) => setActiveTab(tab as typeof activeTab)} onClose={() => {
         if (user) { try { localStorage.setItem(`hmwallet_tour_complete_${user.id}`, '1'); } catch {} }
@@ -795,12 +799,12 @@ export default function App() {
               try {
                 const available = await NativeBiometric.isAvailable();
                 if (!available.isAvailable) throw new Error('unavailable');
-                await NativeBiometric.verifyIdentity({ reason: 'Unlock HM Wallet', title: 'HM Wallet', subtitle: lang === 'si' ? 'ඔබගේ ගිණුම තහවුරු කරන්න' : 'Verify it is you', maxAttempts: 5, allowedBiometryTypes: [BiometryType.FINGERPRINT] });
+                await NativeBiometric.verifyIdentity({ reason: 'Unlock HM Wallet', title: 'HM Wallet', subtitle: lang === 'si' ? 'ඔබගේ ගිණුම තහවුරු කරන්න' : 'Verify it is you', maxAttempts: 5, allowedBiometryTypes: [BiometryType.FINGERPRINT, BiometryType.FACE_AUTHENTICATION] });
                 setIsAppLocked(false);
               } catch {
                 setLockError(lang === 'si' ? 'Biometric unlock අසාර්ථක විය. Password එක භාවිත කරන්න.' : 'Biometric unlock failed. Please use your password.');
               }
-            }} className="min-h-11 w-full rounded-xl border border-indigo-400/50 bg-indigo-500/10 text-sm font-semibold text-indigo-200">{lang === 'si' ? 'Fingerprint භාවිතයෙන් ඇතුළු වන්න' : 'Unlock with fingerprint'}</button>}
+            }} className="min-h-11 w-full rounded-xl border border-indigo-400/50 bg-indigo-500/10 text-sm font-semibold text-indigo-200">{lang === 'si' ? 'Fingerprint / Face unlock' : 'Unlock with fingerprint / face'}</button>}
             <button disabled={isUnlocking} className="min-h-12 w-full rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-sm font-bold disabled:opacity-60">{isUnlocking ? (lang === 'si' ? 'පරීක්ෂා කරමින්...' : 'Checking...') : (lang === 'si' ? 'ඇතුළු වන්න' : 'Unlock')}</button>
             <button type="button" onClick={handleLogout} className="w-full py-2 text-xs font-semibold text-slate-400 hover:text-white">{lang === 'si' ? 'ගිණුමෙන් ඉවත් වන්න' : 'Sign out'}</button>
           </form>

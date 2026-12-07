@@ -106,7 +106,7 @@ export interface UserAccount {
   monthlyIncomeLimit?: number;
   categoryBudgets?: Record<string, number>;
   currency?: string;
-  language?: 'si' | 'en' | 'es' | 'hi' | 'zh';
+  language?: 'si' | 'en';
   theme?: 'dark' | 'light';
   timeZone?: string;
   googleSheetId?: string;

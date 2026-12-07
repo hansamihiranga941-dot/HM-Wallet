@@ -551,12 +551,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         {!Capacitor.isNativePlatform() && !isAppleMobileDevice() && (
           <div className="mb-5 space-y-2">
             <a
-              href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.3.apk"
+              href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.4.apk"
               download
               className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-sm shadow-lg shadow-indigo-500/25 transition-all flex items-center justify-center gap-2"
             >
               <Download className="w-4 h-4" />
-              <span>{lang === 'si' ? 'Android APK බාගන්න · 1.0.3' : 'Download Android APK · 1.0.3'}</span>
+              <span>{lang === 'si' ? 'Android APK බාගන්න · 1.0.4' : 'Download Android APK · 1.0.4'}</span>
             </a>
             <div className="text-center text-[11px] text-slate-500 dark:text-slate-400">
               {lang === 'si' ? 'Google Drive හරහාත් බාගත හැකියි:' : 'Also available on Google Drive:'}{' '}

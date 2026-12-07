@@ -3,7 +3,6 @@ import {
   User,
   Mail,
   Calendar,
-  Download,
   RotateCcw,
   Sliders,
   LogOut,
@@ -260,17 +259,43 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
   };
 
-  const handleDownloadCsv = () => {
-    const csv = exportTransactionsToCsv(transactions, user.name);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `transactions-${user.name}-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    onShowToast('CSV exported successfully.', 'success');
+  const handleShareCsv = () => {
+    void (async () => {
+      try {
+        const csv = exportTransactionsToCsv(transactions, user.name);
+        const fileName = `hm-wallet-transactions-${getSriLankaDate()}.csv`;
+        await shareExportFile(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), fileName, 'HM Wallet transactions');
+        onShowToast(lang === 'si' ? 'ගනුදෙනු ගොනුව Share කිරීමට සූදානම්.' : 'Transactions file is ready to share.', 'success');
+      } catch (error) {
+        if (error instanceof Error && error.name === 'AbortError') return;
+        onShowToast(error instanceof Error ? error.message : (lang === 'si' ? 'ගොනුව Share කළ නොහැකි විය.' : 'Could not share the file.'), 'error');
+      }
+    })();
+  };
+
+  const shareExportFile = async (blob: Blob, fileName: string, title: string) => {
+    const file = new File([blob], fileName, { type: blob.type });
+    if (Capacitor.isNativePlatform()) {
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let binaryString = '';
+      const chunkSize = 0x8000;
+      for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+        binaryString += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+      }
+      const cachedFile = await Filesystem.writeFile({
+        path: fileName,
+        data: btoa(binaryString),
+        directory: Directory.Cache,
+      });
+      await Share.share({ title, text: title, url: cachedFile.uri, dialogTitle: lang === 'si' ? 'ගොනුව Share කරන්න' : 'Share file' });
+      return;
+    }
+
+    if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+      await navigator.share({ files: [file], title });
+      return;
+    }
+    throw new Error(lang === 'si' ? 'මෙම browser එක ගොනු Share කිරීම සහය නොදක්වයි. Phone එකේ app එක භාවිත කරන්න.' : 'This browser cannot share files. Use the mobile app to share this file.');
   };
 
   const handleShareTodayPdf = async () => {
@@ -315,39 +340,28 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         return;
       }
 
-      if (navigator.share && navigator.canShare?.({ files: [file] })) {
+      if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
         await navigator.share({ files: [file], title: `HM Wallet — ${today}` });
         onShowToast('Today’s PDF report shared.', 'success');
         return;
       }
 
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      a.style.display = 'none';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
-      onShowToast('Today’s PDF report downloaded.', 'success');
+      throw new Error(lang === 'si' ? 'මෙම browser එක PDF Share කිරීම සහය නොදක්වයි.' : 'This browser cannot share PDF files.');
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') return;
       onShowToast(error instanceof Error ? error.message : 'Could not prepare the daily PDF report.', 'error');
     }
   };
 
-  const handleDownloadJsonBackup = () => {
-    const json = exportFullBackupJson(user.id);
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `backup-finance-${user.name}-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    onShowToast('Full JSON backup downloaded.', 'success');
+  const handleShareJsonBackup = async () => {
+    try {
+      const fileName = `hm-wallet-backup-${getSriLankaDate()}.json`;
+      await shareExportFile(new Blob([exportFullBackupJson(user.id)], { type: 'application/json' }), fileName, 'HM Wallet full backup');
+      onShowToast(lang === 'si' ? 'සම්පූර්ණ Backup එක Share කිරීමට සූදානම්.' : 'Full backup is ready to share.', 'success');
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') return;
+      onShowToast(error instanceof Error ? error.message : (lang === 'si' ? 'Backup එක Share කළ නොහැකි විය.' : 'Could not share the backup.'), 'error');
+    }
   };
 
   const handleRestoreJsonBackup = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -464,6 +478,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       </div>
 
       <div className="rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 p-4 text-center text-xs text-slate-500 dark:text-slate-400">
+        <img src="/hm-nexa-founder.jpeg" alt="HM Nexa (Hansa Mihiranga)" className="mx-auto mb-2 h-16 w-16 rounded-full border-2 border-white object-cover object-[50%_25%] shadow-lg shadow-indigo-500/20 ring-2 ring-indigo-400/20" />
         <p className="font-semibold">{lang === 'si' ? 'අප ගැන සහ සංවර්ධකයා' : 'About Us & Developer'}</p>
         <p>HM Nexa (Hansa Mihiranga)</p>
         <div className="mt-2 flex justify-center gap-2">
@@ -610,16 +625,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
               {user.appLockEnabled && Capacitor.getPlatform() === 'android' && (
                 <div className="flex items-center justify-between gap-3 border-t border-emerald-200 pt-3 dark:border-emerald-900/50">
-                  <div><div className="text-xs font-semibold text-slate-800 dark:text-slate-100">Fingerprint unlock</div><div className="mt-0.5 text-[10px] text-slate-500">{lang === 'si' ? 'Fingerprint භාවිත කරන්න. Password එකත් fallback ලෙස තියේ.' : 'Use your fingerprint. Password remains available as a fallback.'}</div></div>
+                  <div><div className="text-xs font-semibold text-slate-800 dark:text-slate-100">Fingerprint / Face unlock</div><div className="mt-0.5 text-[10px] text-slate-500">{lang === 'si' ? 'Phone එකේ biometric lock තිබේ නම් භාවිත කරන්න. Password එකත් fallback ලෙස තියේ.' : 'Use fingerprint or face unlock when available. Password remains as a fallback.'}</div></div>
                   <button type="button" role="switch" aria-checked={Boolean(user.appBiometricsEnabled)} onClick={async () => {
                     if (user.appBiometricsEnabled) { onUpdateProfile({ appBiometricsEnabled: false }); return; }
                     try {
                       const availability = await NativeBiometric.isAvailable();
-                      if (!availability.isAvailable || (availability.biometryType !== BiometryType.FINGERPRINT && availability.biometryType !== BiometryType.MULTIPLE)) { onShowToast(lang === 'si' ? 'මෙම device එකේ fingerprint සකසා නැත.' : 'Set up fingerprint unlock on this device first.', 'warning'); return; }
-                      await NativeBiometric.verifyIdentity({ reason: 'Enable HM Wallet fingerprint unlock', title: 'HM Wallet', subtitle: lang === 'si' ? 'Fingerprint එක තහවුරු කරන්න' : 'Confirm your fingerprint', maxAttempts: 5, allowedBiometryTypes: [BiometryType.FINGERPRINT] });
+                      if (!availability.isAvailable) { onShowToast(lang === 'si' ? 'මෙම device එකේ fingerprint හෝ face unlock සකසා නැත.' : 'Set up fingerprint or face unlock on this device first.', 'warning'); return; }
+                      await NativeBiometric.verifyIdentity({ reason: 'Enable HM Wallet biometric unlock', title: 'HM Wallet', subtitle: lang === 'si' ? 'Fingerprint හෝ Face unlock තහවුරු කරන්න' : 'Confirm fingerprint or face unlock', maxAttempts: 5, allowedBiometryTypes: [BiometryType.FINGERPRINT, BiometryType.FACE_AUTHENTICATION] });
                       onUpdateProfile({ appBiometricsEnabled: true });
-                      onShowToast(lang === 'si' ? 'Fingerprint unlock සක්‍රිය කළා.' : 'Fingerprint unlock enabled.', 'success');
-                    } catch { onShowToast(lang === 'si' ? 'Fingerprint පරීක්ෂාව අසාර්ථකයි. නැවත උත්සාහ කරන්න.' : 'Fingerprint check failed. Please try again.', 'error'); }
+                      onShowToast(lang === 'si' ? 'Biometric unlock සක්‍රිය කළා.' : 'Biometric unlock enabled.', 'success');
+                    } catch { onShowToast(lang === 'si' ? 'Fingerprint / Face පරීක්ෂාව අසාර්ථකයි. නැවත උත්සාහ කරන්න.' : 'Fingerprint / face check failed. Please try again.', 'error'); }
                   }} className={`rounded-full px-3 py-2 text-xs font-bold ${user.appBiometricsEnabled ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200'}`}>{user.appBiometricsEnabled ? (lang === 'si' ? 'සක්‍රියයි' : 'On') : (lang === 'si' ? 'අක්‍රියයි' : 'Off')}</button>
                 </div>
               )}
@@ -639,13 +654,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <a
-                href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.3.apk"
+                href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.4.apk"
                 download
                 target="_blank"
                 rel="noreferrer"
                 className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-sm"
               >
-                GitHub APK · 1.0.3
+                GitHub APK · 1.0.4
               </a>
               <a
                 href="https://drive.google.com/uc?export=download&id=1fzTynn1T3qNJdHBoSnBM-xeWlUtY7nf3"
@@ -726,16 +741,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
           {/* JSON Full Backup */}
           <button
-            onClick={handleDownloadJsonBackup}
+            onClick={handleShareJsonBackup}
             className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-600 text-left transition-all flex items-center justify-between"
           >
             <div>
-              <div className="text-xs font-bold text-slate-900 dark:text-white">Download Full JSON Backup</div>
+              <div className="text-xs font-bold text-slate-900 dark:text-white">Share Full JSON Backup</div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                 Transactions, accounts &amp; goals
               </div>
             </div>
-            <Download size={18} className="text-indigo-500 shrink-0" />
+            <Send size={18} className="text-indigo-500 shrink-0" />
           </button>
 
           {/* JSON Restore */}
@@ -763,16 +778,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
           {/* CSV Transactions Export */}
           <button
-            onClick={handleDownloadCsv}
+            onClick={handleShareCsv}
             className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-emerald-400 dark:hover:border-emerald-600 text-left transition-all flex items-center justify-between"
           >
             <div>
-              <div className="text-xs font-bold text-slate-900 dark:text-white">Export All Transactions (CSV)</div>
+              <div className="text-xs font-bold text-slate-900 dark:text-white">Share All Transactions (CSV)</div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                 For Excel and Google Sheets
               </div>
             </div>
-            <Download size={18} className="text-emerald-500 shrink-0" />
+            <Send size={18} className="text-emerald-500 shrink-0" />
           </button>
 
           {/* Today's PDF Export */}
@@ -782,7 +797,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           >
             <div>
               <div className="text-xs font-bold text-slate-900 dark:text-white">Share Today’s Transactions (PDF)</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Share or download a PDF of today’s income, expenses &amp; transfers</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Share a PDF of today’s income, expenses &amp; transfers</div>
             </div>
             <Send size={18} className="text-violet-500 shrink-0" />
           </button>

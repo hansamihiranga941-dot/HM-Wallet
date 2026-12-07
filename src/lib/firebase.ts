@@ -19,6 +19,9 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   doc,
   getDocFromServer,
   Firestore,
@@ -40,10 +43,25 @@ const firebaseConfig = firebaseConfigRaw as {
 // Initialize Firebase app once
 export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
-// Initialize Firestore
-export const db: Firestore = firebaseConfig.firestoreDatabaseId
-  ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
-  : getFirestore(app);
+// Keep previously read finance records available when the Android app is offline.
+// Firestore syncs the persistent cache when the connection returns.
+const firestoreSettings = {
+  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+};
+
+export const db: Firestore = (() => {
+  try {
+    return firebaseConfig.firestoreDatabaseId
+      ? initializeFirestore(app, firestoreSettings, firebaseConfig.firestoreDatabaseId)
+      : initializeFirestore(app, firestoreSettings);
+  } catch (error) {
+    // Some restricted browsers disable IndexedDB; keep online use available there.
+    console.warn('Persistent Firestore cache is unavailable; using the default cache.', error);
+    return firebaseConfig.firestoreDatabaseId
+      ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
+      : getFirestore(app);
+  }
+})();
 
 // Initialize Auth
 export const auth = getAuth(app);

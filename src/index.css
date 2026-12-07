@@ -32,6 +32,7 @@
     radial-gradient(ellipse at 18% 18%, rgb(99 102 241 / 9%), transparent 34%),
     radial-gradient(ellipse at 85% 82%, rgb(6 182 212 / 8%), transparent 32%);
 }
+
 .dark .hm-auth-scene {
   background-image:
     radial-gradient(ellipse at 18% 18%, rgb(79 70 229 / 17%), transparent 34%),
@@ -134,4 +135,86 @@
 }
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(148, 163, 184, 0.4);
+}
+
+/* Premium wallet shell: restrained cinematic depth for dark mode and a softer
+   fintech palette for light mode. */
+#root { min-height: 100dvh; }
+.dark #root {
+  background-image:
+    radial-gradient(ellipse at 16% 4%, rgb(34 197 94 / 7%), transparent 32%),
+    radial-gradient(ellipse at 88% 16%, rgb(59 130 246 / 8%), transparent 34%),
+    radial-gradient(ellipse at 52% 100%, rgb(217 70 239 / 6%), transparent 38%),
+    linear-gradient(180deg, #05070c 0%, #080b13 52%, #05070c 100%);
+}
+.dark .hm-app-shell[data-active-tab="dashboard"] { background-image: radial-gradient(ellipse at 8% 0%, rgb(163 230 53 / 9%), transparent 30%); }
+.dark .hm-app-shell[data-active-tab="transactions"] { background-image: radial-gradient(ellipse at 50% 0%, rgb(34 211 238 / 8%), transparent 30%); }
+.dark .hm-app-shell[data-active-tab="budgets"] { background-image: radial-gradient(ellipse at 50% 0%, rgb(96 165 250 / 9%), transparent 30%); }
+.dark .hm-app-shell[data-active-tab="analytics"] { background-image: radial-gradient(ellipse at 86% 5%, rgb(244 114 182 / 9%), transparent 31%); }
+.dark .hm-app-shell[data-active-tab="profile"] { background-image: radial-gradient(ellipse at 92% 0%, rgb(192 132 252 / 9%), transparent 30%); }
+.dark .hm-bottom-dock {
+  isolation: isolate;
+  border: 1px solid rgb(255 255 255 / 10%);
+  background: linear-gradient(135deg, rgb(15 19 31 / 88%), rgb(10 13 24 / 78%));
+  box-shadow: 0 18px 58px rgb(0 0 0 / 42%), inset 0 1px rgb(255 255 255 / 7%);
+}
+.hm-bottom-nav-item { position: relative; }
+.hm-bottom-nav-item > * { position: relative; z-index: 1; }
+.hm-bottom-nav-active::before {
+  content: "";
+  position: absolute;
+  inset: 2px 8px;
+  z-index: 0;
+  border-radius: 14px;
+  background: currentColor;
+  opacity: .09;
+}
+.hm-bottom-nav-active::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  width: 18px;
+  height: 2px;
+  border-radius: 9px;
+  background: currentColor;
+  box-shadow: 0 0 14px 2px currentColor;
+  pointer-events: none;
+}
+.hm-bottom-nav-dashboard { color: #a3e635 !important; }
+.hm-bottom-nav-transactions { color: #22d3ee !important; }
+.hm-bottom-nav-budgets { color: #60a5fa !important; }
+.hm-bottom-nav-analytics { color: #f472b6 !important; }
+.hm-bottom-nav-profile { color: #c084fc !important; }
+.dark .hm-bottom-add {
+  background: linear-gradient(145deg, #9be53b, #5dbb40);
+  color: #071008;
+  box-shadow: 0 0 28px rgb(132 204 22 / 32%), inset 0 1px rgb(255 255 255 / 55%);
+}
+
+html:not(.dark) body { background-color: #f8f9fc; color: #1a1d26; }
+html:not(.dark) .bg-slate-50 { background-color: #f8f9fc; }
+html:not(.dark) .bg-white { background-color: #fff; }
+html:not(.dark) .text-slate-900 { color: #1a1d26; }
+html:not(.dark) .text-slate-500, html:not(.dark) .text-slate-600 { color: #6b7280; }
+html:not(.dark) [class*="border-slate-200"] { border-color: #e8eaf0; }
+html:not(.dark) .text-indigo-600 { color: #6c5ce7; }
+html:not(.dark) .bg-indigo-600 { background-color: #6c5ce7; }
+html:not(.dark) .bg-indigo-50 { background-color: #f0efff; }
+html:not(.dark) .hm-bottom-nav-active { color: #6c5ce7 !important; }
+html:not(.dark) .bg-slate-100 { background-color: #f1f2f7; }
+html:not(.dark) .text-slate-700, html:not(.dark) .text-slate-800 { color: #1a1d26; }
+html:not(.dark) .text-emerald-500, html:not(.dark) .text-emerald-600 { color: #10b981; }
+html:not(.dark) .text-rose-500, html:not(.dark) .text-rose-600 { color: #ef4444; }
+html:not(.dark) .hm-bottom-dock {
+  border-color: #e8eaf0;
+  background: rgb(255 255 255 / 92%);
+  box-shadow: 0 14px 38px rgb(28 33 50 / 10%), inset 0 1px #fff;
+}
+html:not(.dark) .hm-bottom-add {
+  background: linear-gradient(145deg, #7a6df0, #6c5ce7);
+  box-shadow: 0 8px 20px rgb(108 92 231 / 25%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hm-bottom-nav-item, .hm-bottom-add { transition: none !important; }
 }

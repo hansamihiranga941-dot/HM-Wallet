@@ -1,7 +1,7 @@
 {
-  "versionCode": 15,
-  "versionName": "1.0.3",
-  "downloadUrl": "https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.3.apk",
-  "releaseNotesSi": "Face Unlock ඉවත් කර Fingerprint unlock පමණක් තබා ඇත.",
-  "releaseNotesEn": "Removed face unlock; fingerprint unlock is the only biometric option."
+  "versionCode": 16,
+  "versionName": "1.0.4",
+  "downloadUrl": "https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.4.apk",
+  "releaseNotesSi": "Offline දත්ත, share ක්‍රියාකාරීත්වය සහ නව bottom bar යාවත්කාලීන කර ඇත.",
+  "releaseNotesEn": "Updated offline data, sharing, and the bottom navigation bar."
 }
