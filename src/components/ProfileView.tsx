@@ -631,13 +631,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <a
-                href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.6.apk"
+                href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.7.apk"
                 download
                 target="_blank"
                 rel="noreferrer"
                 className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-sm"
               >
-                GitHub APK · 1.0.6
+                GitHub APK · 1.0.7
               </a>
               <a
                 href="https://drive.google.com/uc?export=download&id=1fzTynn1T3qNJdHBoSnBM-xeWlUtY7nf3"
