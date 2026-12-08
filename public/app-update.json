@@ -1,7 +1,7 @@
 {
-  "versionCode": 17,
-  "versionName": "1.0.5",
-  "downloadUrl": "https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.5.apk",
-  "releaseNotesSi": "සුදු තේමාව ඉවත් කර ඇත. ආරක්ෂාව, Cloud සමමුහුර්තය සහ පරිවර්තන යාවත්කාලීන කර ඇත.",
-  "releaseNotesEn": "Removed the light theme and updated security, cloud sync, and translations."
+  "versionCode": 18,
+  "versionName": "1.0.6",
+  "downloadUrl": "https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.6.apk",
+  "releaseNotesSi": "සුදු තේමාව ඉවත් කර ඇත. අනවසර demo පිවිසුම් ඉවත් කර ආරක්ෂාව සහ පරිවර්තන වැඩිදියුණු කර ඇත.",
+  "releaseNotesEn": "Removed the light theme and demo logins; improved security and translations."
 }

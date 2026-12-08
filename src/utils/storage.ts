@@ -264,53 +264,12 @@ export function getInitialDemoTransactions(userId: string): Transaction[] {
   ];
 }
 
-// Stored users with salts & hashed passwords
-const DEFAULT_USERS_BOOTSTRAP = [
-  {
-    user: {
-      id: 'usr-kasun',
-      name: 'කසුන් පෙරේරා',
-      email: 'kasun@example.com',
-      registeredAt: '2026-11-01T08:30:00.000Z',
-      monthlyBudgetLimit: 45000,
-      authProvider: 'demo' as const,
-      categoryBudgets: {
-        food: 15000,
-        travel: 10000,
-        classes: 12000,
-        bills: 8000,
-      },
-    },
-    salt: 'salt-kasun-1234',
-    // Pre-hashed for "password123"
-    passwordHash: 'kasun-demo-hashed-pw',
-  },
-  {
-    user: {
-      id: 'usr-hansa',
-      name: 'හංස මිහිරංග',
-      email: 'hansamihiranga940@gmail.com',
-      registeredAt: '2026-11-05T14:15:00.000Z',
-      monthlyBudgetLimit: 50000,
-      authProvider: 'demo' as const,
-      categoryBudgets: {
-        food: 20000,
-        travel: 12000,
-        classes: 10000,
-        bills: 8000,
-      },
-    },
-    salt: 'salt-hansa-5678',
-    passwordHash: 'hansa-demo-hashed-pw',
-  },
-];
-
 export function getStoredUsers(): { user: UserAccount; passwordHash?: string; salt?: string }[] {
   try {
     const raw = localStorage.getItem(USERS_LIST_KEY);
     if (!raw) {
-      localStorage.setItem(USERS_LIST_KEY, JSON.stringify(DEFAULT_USERS_BOOTSTRAP));
-      return DEFAULT_USERS_BOOTSTRAP;
+      localStorage.setItem(USERS_LIST_KEY, '[]');
+      return [];
     }
     const stored = JSON.parse(raw) as Array<{ user: UserAccount & { plainPassword?: string; passwordHash?: string; salt?: string }; passwordHash?: string; salt?: string }>;
     const sanitized = stored.map((entry) => {
@@ -320,7 +279,7 @@ export function getStoredUsers(): { user: UserAccount; passwordHash?: string; sa
     if (JSON.stringify(sanitized) !== raw) localStorage.setItem(USERS_LIST_KEY, JSON.stringify(sanitized));
     return sanitized;
   } catch {
-    return DEFAULT_USERS_BOOTSTRAP;
+    return [];
   }
 }
 
@@ -396,25 +355,7 @@ export function getRegisteredUsersSheet(): RegisteredUserRecord[] {
     const raw = localStorage.getItem(SHEET_RECORDS_KEY);
     if (raw) return JSON.parse(raw);
   } catch {}
-
-  const initialRecords: RegisteredUserRecord[] = DEFAULT_USERS_BOOTSTRAP.map((item, idx) => ({
-    id: item.user.id,
-    name: item.user.name,
-    email: item.user.email,
-    registeredDate: new Date(item.user.registeredAt).toLocaleDateString('si-LK', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    }),
-    lastActive: idx === 1 ? 'මීට සුළු මොහොතකට පෙර' : 'ඊයේ',
-    transactionCount: idx === 0 ? 7 : 4,
-    status: 'ක්‍රියාකාරී',
-  }));
-
-  try {
-    localStorage.setItem(SHEET_RECORDS_KEY, JSON.stringify(initialRecords));
-  } catch {}
-  return initialRecords;
+  return [];
 }
 
 export function addOrUpdateSheetRecord(user: UserAccount, count: number = 0) {
