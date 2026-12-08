@@ -176,52 +176,6 @@ export async function sendSignupToAdminSheet(
 }
 
 /**
- * Standard Google Apps Script code to paste into hansamihiranga941@gmail.com spreadsheet.
+ * The deployed receiver implementation lives in apps-script/Code.gs. It verifies
+ * Firebase ID tokens before writing any registration rows.
  */
-export const GOOGLE_APPS_SCRIPT_TEMPLATE = `// Hansa Mihiranga (hansamihiranga941@gmail.com) - Auto Signup Receiver
-// 1. Google Sheets -> Extensions (දිගු) -> Apps Script වෙත යන්න.
-// 2. මෙම Code එක paste කර Save කරන්න.
-// 3. Deploy -> New Deployment -> Web App තෝරන්න.
-// 4. Execute as: "Me (hansamihiranga941@gmail.com)", Who has access: "Anyone" තෝරා Deploy කරන්න.
-// 5. ලැබෙන Web App URL එක App එකට ලබා දෙන්න.
-
-function doPost(e) {
-  try {
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var sheet = ss.getSheetByName("ලියාපදිංචි වූවන්") || ss.getActiveSheet();
-    
-    // Headers setup if empty
-    if (sheet.getLastRow() === 0) {
-      sheet.appendRow([
-        "දිනය හා වේලාව",
-        "සම්පූර්ණ නම",
-        "උපන්දිනය (DOB)",
-        "විද්‍යුත් තැපෑල (Email)",
-        "දුරකථන අංකය (Phone)",
-        "මාසික සීමාව (LKR)",
-        "උපාංගය (Device)"
-      ]);
-      sheet.getRange(1, 1, 1, 7).setFontWeight("bold").setBackground("#e6f4ea");
-    }
-
-    var data = JSON.parse(e.postData.contents);
-    sheet.appendRow([
-      data.timestamp || new Date().toLocaleString(),
-      data.name || "N/A",
-      data.birthDate || "N/A",
-      data.email || "N/A",
-      data.phoneNumber || "N/A",
-      data.monthlyBudgetLimit || 0,
-      data.device || "Browser"
-    ]);
-
-    return ContentService
-      .createTextOutput(JSON.stringify({ status: "success", message: "Recorded successfully" }))
-      .setMimeType(ContentService.MimeType.JSON);
-  } catch (err) {
-    return ContentService
-      .createTextOutput(JSON.stringify({ status: "error", error: err.toString() }))
-      .setMimeType(ContentService.MimeType.JSON);
-  }
-}
-`;

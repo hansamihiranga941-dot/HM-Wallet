@@ -1,4 +1,4 @@
-const CACHE_NAME = 'money-manager-v4';
+const CACHE_NAME = 'money-manager-v5';
 const PRECACHE_ASSETS = ['/manifest.json', '/hm-wallet-logo.jpg', '/icons/hm-wallet-192.png'];
 
 self.addEventListener('install', (event) => {
@@ -70,9 +70,10 @@ self.addEventListener('fetch', (event) => {
 // Push notification listener
 self.addEventListener('push', (event) => {
   const data = event.data ? event.data.json() : {};
-  const title = data.title || 'මගේ මුදල් පාලනය - හවස මතක් කිරීම';
+  const isSinhala = data.lang === 'si';
+  const title = data.title || (isSinhala ? 'HM Wallet - හවස මතක් කිරීම' : 'HM Wallet - Evening Reminder');
   const options = {
-    body: data.body || 'අද දවසේ ඔබගේ වියදම් හා ආදායම් සටහන් කළාද? දැන්ම ඇතුළත් කරන්න! 📝',
+    body: data.body || (isSinhala ? 'අද දවසේ ඔබගේ වියදම් හා ආදායම් සටහන් කළාද? දැන්ම ඇතුළත් කරන්න! 📝' : 'Did you record today’s income and expenses? Add them now! 📝'),
     icon: '/icons/hm-wallet-192.png',
     badge: '/icons/hm-wallet-192.png',
   };

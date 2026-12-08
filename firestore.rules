@@ -9,9 +9,9 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'name', 'email', 'registeredAt'])
         && data.keys().hasOnly([
           'id', 'name', 'email', 'phoneNumber', 'birthDate', 'age', 'photoDataUrl',
-          'registeredAt', 'monthlyBudgetLimit', 'categoryBudgets', 'currency', 'language',
+          'registeredAt', 'monthlyBudgetLimit', 'monthlyIncomeLimit', 'categoryBudgets', 'currency', 'language',
           'theme', 'timeZone', 'googleSheetId', 'googleSheetUrl', 'reminderEnabled',
-          'reminderTime', 'accounts', 'goals', 'recurringRules'
+          'reminderTime', 'appLockEnabled', 'appBiometricsEnabled', 'accounts', 'goals', 'recurringRules'
         ])
         && data.id == userId
         && data.name is string && data.name.size() > 0 && data.name.size() <= 100
@@ -22,10 +22,13 @@ service cloud.firestore {
         && (!('age' in data) || (data.age == null || (data.age is int && data.age >= 0 && data.age <= 120)))
         && (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 250000))
         && (!('monthlyBudgetLimit' in data) || (data.monthlyBudgetLimit is number && data.monthlyBudgetLimit >= 0 && data.monthlyBudgetLimit <= 1000000000))
+        && (!('monthlyIncomeLimit' in data) || (data.monthlyIncomeLimit is number && data.monthlyIncomeLimit >= 0 && data.monthlyIncomeLimit <= 1000000000))
+        && (!('appLockEnabled' in data) || data.appLockEnabled is bool)
+        && (!('appBiometricsEnabled' in data) || data.appBiometricsEnabled is bool)
         && (!('categoryBudgets' in data) || (data.categoryBudgets is map && data.categoryBudgets.size() <= 20))
         && (!('currency' in data) || (data.currency is string && data.currency.size() <= 8))
         && (!('language' in data) || data.language in ['si', 'en'])
-        && (!('theme' in data) || data.theme in ['dark', 'light'])
+        && (!('theme' in data) || data.theme == 'dark')
         && (!('timeZone' in data) || (data.timeZone is string && data.timeZone.size() <= 64))
         && (!('googleSheetId' in data) || (data.googleSheetId is string && data.googleSheetId.size() <= 200))
         && (!('googleSheetUrl' in data) || (data.googleSheetUrl is string && data.googleSheetUrl.size() <= 500))

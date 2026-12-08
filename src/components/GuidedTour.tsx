@@ -8,7 +8,7 @@ const TOUR_STEPS = [
   { tab: 'dashboard', en: ['Manage accounts', 'Open Accounts & Wallets from the dashboard to add a cash wallet or bank account and update its balance.'], si: ['ගිණුම් කළමනාකරණය', 'මුදල් පසුම්බියක් හෝ බැංකු ගිණුමක් එක්කර ශේෂය වෙනස් කිරීමට මුල් පිටුවේ Accounts & Wallets විවෘත කරන්න.'] },
   { tab: 'budgets', en: ['Set your plan', 'Set monthly spending limits, savings goals, and recurring salary or bill entries.'], si: ['අයවැය සැලසුම් කරන්න', 'මාසික වියදම් සීමා, ඉතිරි කිරීමේ ඉලක්ක සහ නැවත සිදුවන වැටුප් හෝ බිල්පත් සකසන්න.'] },
   { tab: 'analytics', en: ['Understand your trends', 'Use Analytics to review how income and spending change over time.'], si: ['වියදම් රටා බලන්න', 'කාලයත් සමඟ ආදායම සහ වියදම වෙනස් වන ආකාරය Analytics හි බලන්න.'] },
-  { tab: 'profile', en: ['Preferences and safety', 'Change language, currency, theme, backups, reminders, and app lock in Settings.'], si: ['සැකසුම් සහ ආරක්ෂාව', 'Settings තුළ භාෂාව, මුදල් ඒකකය, තේමාව, backup, මතක් කිරීම් සහ app lock වෙනස් කරන්න.'] },
+  { tab: 'profile', en: ['Preferences and safety', 'Change language, currency, backups, reminders, and app lock in Settings.'], si: ['සැකසුම් සහ ආරක්ෂාව', 'Settings තුළ භාෂාව, මුදල් ඒකකය, backup, මතක් කිරීම් සහ app lock වෙනස් කරන්න.'] },
 ] as const;
 
 export const GuidedTour: React.FC<{ lang: Language; onTabChange: (tab: string) => void; onClose: () => void }> = ({ lang, onTabChange, onClose }) => {

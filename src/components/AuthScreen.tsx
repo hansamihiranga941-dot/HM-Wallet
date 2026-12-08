@@ -9,8 +9,6 @@ import {
   Eye,
   EyeOff,
   CheckCircle2,
-  Sun,
-  Moon,
   Globe,
   DollarSign,
   Download,
@@ -58,8 +56,6 @@ interface AuthScreenProps {
   lang: Language;
   onToggleLang: () => void;
   onChangeLanguage: (language: Language) => void;
-  theme: 'dark' | 'light';
-  onToggleTheme: () => void;
 }
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({
@@ -67,8 +63,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   lang,
   onToggleLang,
   onChangeLanguage,
-  theme,
-  onToggleTheme,
 }) => {
   const t = translations[lang];
 
@@ -481,23 +475,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           </select>
         </label>
 
-        {/* Theme Switcher */}
-        <button
-          onClick={onToggleTheme}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 shadow-sm hover:border-indigo-500 transition-all"
-        >
-          {theme === 'dark' ? (
-            <>
-              <Sun className="w-3.5 h-3.5 text-amber-400" />
-              <span>{t.themeLight}</span>
-            </>
-          ) : (
-            <>
-              <Moon className="w-3.5 h-3.5 text-indigo-500" />
-              <span>{t.themeDark}</span>
-            </>
-          )}
-        </button>
       </div>
 
       <div className="grid md:grid-cols-[0.9fr_1.1fr] items-center gap-7 lg:gap-12">
@@ -551,12 +528,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         {!Capacitor.isNativePlatform() && !isAppleMobileDevice() && (
           <div className="mb-5 space-y-2">
             <a
-              href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.4.apk"
+              href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.5.apk"
               download
               className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-sm shadow-lg shadow-indigo-500/25 transition-all flex items-center justify-center gap-2"
             >
               <Download className="w-4 h-4" />
-              <span>{lang === 'si' ? 'Android APK බාගන්න · 1.0.4' : 'Download Android APK · 1.0.4'}</span>
+              <span>{lang === 'si' ? 'Android APK බාගන්න · 1.0.5' : 'Download Android APK · 1.0.5'}</span>
             </a>
             <div className="text-center text-[11px] text-slate-500 dark:text-slate-400">
               {lang === 'si' ? 'Google Drive හරහාත් බාගත හැකියි:' : 'Also available on Google Drive:'}{' '}

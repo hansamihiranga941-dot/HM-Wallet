@@ -137,8 +137,7 @@
   background: rgba(148, 163, 184, 0.4);
 }
 
-/* Premium wallet shell: restrained cinematic depth for dark mode and a softer
-   fintech palette for light mode. */
+/* Premium wallet shell with cinematic depth for the dark-only theme. */
 #root { min-height: 100dvh; }
 .dark #root {
   background-image:
@@ -191,29 +190,6 @@
   box-shadow: 0 0 28px rgb(132 204 22 / 32%), inset 0 1px rgb(255 255 255 / 55%);
 }
 
-html:not(.dark) body { background-color: #f8f9fc; color: #1a1d26; }
-html:not(.dark) .bg-slate-50 { background-color: #f8f9fc; }
-html:not(.dark) .bg-white { background-color: #fff; }
-html:not(.dark) .text-slate-900 { color: #1a1d26; }
-html:not(.dark) .text-slate-500, html:not(.dark) .text-slate-600 { color: #6b7280; }
-html:not(.dark) [class*="border-slate-200"] { border-color: #e8eaf0; }
-html:not(.dark) .text-indigo-600 { color: #6c5ce7; }
-html:not(.dark) .bg-indigo-600 { background-color: #6c5ce7; }
-html:not(.dark) .bg-indigo-50 { background-color: #f0efff; }
-html:not(.dark) .hm-bottom-nav-active { color: #6c5ce7 !important; }
-html:not(.dark) .bg-slate-100 { background-color: #f1f2f7; }
-html:not(.dark) .text-slate-700, html:not(.dark) .text-slate-800 { color: #1a1d26; }
-html:not(.dark) .text-emerald-500, html:not(.dark) .text-emerald-600 { color: #10b981; }
-html:not(.dark) .text-rose-500, html:not(.dark) .text-rose-600 { color: #ef4444; }
-html:not(.dark) .hm-bottom-dock {
-  border-color: #e8eaf0;
-  background: rgb(255 255 255 / 92%);
-  box-shadow: 0 14px 38px rgb(28 33 50 / 10%), inset 0 1px #fff;
-}
-html:not(.dark) .hm-bottom-add {
-  background: linear-gradient(145deg, #7a6df0, #6c5ce7);
-  box-shadow: 0 8px 20px rgb(108 92 231 / 25%);
-}
 
 @media (prefers-reduced-motion: reduce) {
   .hm-bottom-nav-item, .hm-bottom-add { transition: none !important; }

@@ -12,8 +12,6 @@ import {
   Clock,
   ShieldCheck,
   Bell,
-  Sun,
-  Moon,
   Globe,
   Smartphone,
   Phone,
@@ -57,8 +55,6 @@ interface ProfileViewProps {
   onShowToast: (msg: string, type: 'success' | 'error' | 'warning' | 'info') => void;
   lang: Language;
   onToggleLang: () => void;
-  theme: 'dark' | 'light';
-  onToggleTheme: () => void;
 }
 
 export const ProfileView: React.FC<ProfileViewProps> = ({
@@ -73,8 +69,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onShowToast,
   lang,
   onToggleLang,
-  theme,
-  onToggleTheme,
 }) => {
   const t = translations[lang];
 
@@ -595,23 +589,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </select>
           </div>
 
-          {/* Theme Switch */}
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
-            <div>
-              <div className="text-xs font-bold text-slate-900 dark:text-white">{t.themeToggle}</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                {theme === 'dark' ? t.themeDark : t.themeLight}
-              </div>
-            </div>
-            <button
-              onClick={onToggleTheme}
-              className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-indigo-600 dark:text-indigo-400 shadow-sm flex items-center gap-1.5"
-            >
-              {theme === 'dark' ? <Sun size={13} className="text-amber-400" /> : <Moon size={13} className="text-indigo-500" />}
-              <span>{theme === 'dark' ? 'සුදු තේමාව' : 'Dark Mode'}</span>
-            </button>
-          </div>
-
           {user.authProvider === 'firebase-password' && (
             <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 flex flex-col gap-3 sm:col-span-2">
               <div className="flex items-center justify-between gap-3">
@@ -654,13 +631,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <a
-                href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.4.apk"
+                href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.5.apk"
                 download
                 target="_blank"
                 rel="noreferrer"
                 className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-sm"
               >
-                GitHub APK · 1.0.4
+                GitHub APK · 1.0.5
               </a>
               <a
                 href="https://drive.google.com/uc?export=download&id=1fzTynn1T3qNJdHBoSnBM-xeWlUtY7nf3"

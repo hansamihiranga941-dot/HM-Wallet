@@ -67,7 +67,7 @@ export async function saveUserToFirestore(
       categoryBudgets: user.categoryBudgets || {},
       currency: user.currency || 'LKR',
       language: user.language || 'si',
-      theme: user.theme || 'dark',
+      theme: 'dark',
       timeZone: user.timeZone || 'Asia/Colombo',
       reminderEnabled: user.reminderEnabled ?? false,
       reminderTime: user.reminderTime || '18:00',

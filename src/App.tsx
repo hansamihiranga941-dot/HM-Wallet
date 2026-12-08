@@ -102,31 +102,10 @@ export default function App() {
   const [isApkModalOpen, setIsApkModalOpen] = useState(false);
   const [receiptViewer, setReceiptViewer] = useState<{ url: string; title: string } | null>(null);
 
-  // Language & Theme State
+  // Language state; the app uses the dark theme exclusively.
   const [lang, setLangState] = useState<Language>(() => getLanguage());
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    try {
-      const saved = localStorage.getItem('app_theme');
-      if (saved === 'light' || saved === 'dark') return saved;
-    } catch {}
-    return 'dark';
-  });
 
-  // Apply Theme effect
-  useEffect(() => {
-    if (theme === 'dark') {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-    try {
-      localStorage.setItem('app_theme', theme);
-    } catch {}
-  }, [theme]);
-
-  const handleToggleTheme = () => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
-  };
+  useEffect(() => { document.documentElement.classList.add('dark'); }, []);
 
   const handleToggleLang = () => {
     const nextLang = lang === 'si' ? 'en' : 'si';
@@ -771,8 +750,6 @@ export default function App() {
           lang={lang}
           onToggleLang={handleToggleLang}
           onChangeLanguage={handleChangeLanguage}
-          theme={theme}
-          onToggleTheme={handleToggleTheme}
         />
         <AndroidUpdateNotice lang={lang} />
         <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={lang} />
@@ -963,8 +940,6 @@ export default function App() {
             onShowToast={showToast}
             lang={lang}
             onToggleLang={handleToggleLang}
-            theme={theme}
-            onToggleTheme={handleToggleTheme}
           />
         )}
         </motion.div>

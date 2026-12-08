@@ -11,9 +11,6 @@ export interface Translations {
   appSubtitle: string;
   myAccount: string;
   logout: string;
-  themeToggle: string;
-  themeDark: string;
-  themeLight: string;
   languageToggle: string;
   sinhala: string;
   english: string;
@@ -175,9 +172,6 @@ export const translations = {
     appSubtitle: 'ස්මාර්ට් වියදම් සහ ආදායම් කළමනාකරණය',
     myAccount: 'මගේ ගිණුම',
     logout: 'පිටවීම',
-    themeToggle: 'තේමාව',
-    themeDark: 'කළු තේමාව',
-    themeLight: 'සුදු තේමාව',
     languageToggle: 'භාෂාව',
     sinhala: 'සිංහල',
     english: 'English',
@@ -325,9 +319,6 @@ export const translations = {
     appSubtitle: 'Smart Expense & Income Management',
     myAccount: 'My Account',
     logout: 'Sign Out',
-    themeToggle: 'Theme',
-    themeDark: 'Dark Mode',
-    themeLight: 'Bright Mode',
     languageToggle: 'Language',
     sinhala: 'සිංහල',
     english: 'English',
