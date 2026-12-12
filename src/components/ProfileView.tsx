@@ -28,11 +28,10 @@ import {
 import { Language, languageOptions, translations } from '../utils/i18n.ts';
 import { getCurrencyName, getSupportedCurrencies, setCurrency, getCurrency } from '../utils/currency.ts';
 import { Capacitor } from '@capacitor/core';
-import { Directory, Filesystem } from '@capacitor/filesystem';
-import { Share } from '@capacitor/share';
 import { BiometryType, NativeBiometric } from '@capgo/capacitor-native-biometric';
 import { getAppTimeZone, getSriLankaDate, setAppTimeZone, SUPPORTED_TIMEZONES } from '../utils/finance.ts';
 import { createDailyTransactionsPdf } from '../utils/dailyTransactionsPdf.ts';
+import { shareOrDownloadFile } from '../utils/exportFile.ts';
 import { isAppleMobileDevice } from '../utils/device.ts';
 import {
   getReminderSettings,
@@ -258,8 +257,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       try {
         const csv = exportTransactionsToCsv(transactions, user.name);
         const fileName = `hm-wallet-transactions-${getSriLankaDate()}.csv`;
-        await shareExportFile(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), fileName, 'HM Wallet transactions');
-        onShowToast(lang === 'si' ? 'ගනුදෙනු ගොනුව Share කිරීමට සූදානම්.' : 'Transactions file is ready to share.', 'success');
+        const action = await shareExportFile(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), fileName, 'HM Wallet transactions');
+        onShowToast(action === 'shared'
+          ? (lang === 'si' ? 'ගනුදෙනු ගොනුව Share කිරීමට සූදානම්.' : 'Transactions file is ready to share.')
+          : (lang === 'si' ? 'ගනුදෙනු CSV ගොනුව බාගත කළා.' : 'Transactions CSV downloaded.'), 'success');
       } catch (error) {
         if (error instanceof Error && error.name === 'AbortError') return;
         onShowToast(error instanceof Error ? error.message : (lang === 'si' ? 'ගොනුව Share කළ නොහැකි විය.' : 'Could not share the file.'), 'error');
@@ -268,35 +269,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   };
 
   const shareExportFile = async (blob: Blob, fileName: string, title: string) => {
-    const file = new File([blob], fileName, { type: blob.type });
-    if (Capacitor.isNativePlatform()) {
-      const bytes = new Uint8Array(await blob.arrayBuffer());
-      let binaryString = '';
-      const chunkSize = 0x8000;
-      for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-        binaryString += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
-      }
-      const cachedFile = await Filesystem.writeFile({
-        path: fileName,
-        data: btoa(binaryString),
-        directory: Directory.Cache,
-      });
-      await Share.share({ title, text: title, url: cachedFile.uri, dialogTitle: lang === 'si' ? 'ගොනුව Share කරන්න' : 'Share file' });
-      return;
-    }
-
-    if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
-      await navigator.share({ files: [file], title });
-      return;
-    }
-    throw new Error(lang === 'si' ? 'මෙම browser එක ගොනු Share කිරීම සහය නොදක්වයි. Phone එකේ app එක භාවිත කරන්න.' : 'This browser cannot share files. Use the mobile app to share this file.');
+    return shareOrDownloadFile(blob, fileName, title, lang);
   };
 
   const handleShareTodayPdf = async () => {
     const today = getSriLankaDate(new Date(), user.timeZone || getAppTimeZone());
     const todaysTransactions = transactions.filter((transaction) => transaction.date === today);
     if (!todaysTransactions.length) {
-      onShowToast('There are no transactions for today to export.', 'info');
+      onShowToast(lang === 'si' ? 'අද දිනයේ Export කිරීමට ගනුදෙනු නැත.' : 'There are no transactions for today to export.', 'info');
       return;
     }
 
@@ -310,48 +290,55 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         accounts,
       );
       const fileName = `hm-wallet-today-${today}.pdf`;
-      const file = new File([blob], fileName, { type: 'application/pdf' });
-
-      if (Capacitor.isNativePlatform()) {
-        const bytes = new Uint8Array(await blob.arrayBuffer());
-        let binaryString = '';
-        const chunkSize = 0x8000;
-        for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-          binaryString += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
-        }
-        const savedFile = await Filesystem.writeFile({
-          path: fileName,
-          data: btoa(binaryString),
-          directory: Directory.Cache,
-        });
-        await Share.share({
-          title: `HM Wallet — ${today}`,
-          text: `HM Wallet daily transactions for ${today}`,
-          url: savedFile.uri,
-          dialogTitle: 'Share daily report',
-        });
-        onShowToast('Today’s PDF report is ready to share.', 'success');
-        return;
-      }
-
-      if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
-        await navigator.share({ files: [file], title: `HM Wallet — ${today}` });
-        onShowToast('Today’s PDF report shared.', 'success');
-        return;
-      }
-
-      throw new Error(lang === 'si' ? 'මෙම browser එක PDF Share කිරීම සහය නොදක්වයි.' : 'This browser cannot share PDF files.');
+      const action = await shareOrDownloadFile(blob, fileName, `HM Wallet — ${today}`, lang);
+      onShowToast(
+        action === 'shared'
+          ? (lang === 'si' ? 'අද දවසේ PDF වාර්තාව Share කිරීමට සූදානම්.' : 'Today’s PDF report is ready to share.')
+          : (lang === 'si' ? 'අද දවසේ PDF වාර්තාව බාගත කළා.' : 'Today’s PDF report downloaded.'),
+        'success'
+      );
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') return;
-      onShowToast(error instanceof Error ? error.message : 'Could not prepare the daily PDF report.', 'error');
+      onShowToast(error instanceof Error ? error.message : (lang === 'si' ? 'දෛනික PDF වාර්තාව සකස් කළ නොහැකි විය.' : 'Could not prepare the daily PDF report.'), 'error');
+    }
+  };
+
+  const handleShareAllTransactionsPdf = async () => {
+    if (!transactions.length) {
+      onShowToast(lang === 'si' ? 'PDF සෑදීමට ගනුදෙනු නොමැත.' : 'There are no transactions to export.', 'info');
+      return;
+    }
+    try {
+      const period = lang === 'si' ? 'සියලු ගනුදෙනු' : 'All transactions';
+      const blob = await createDailyTransactionsPdf(
+        transactions,
+        user.name,
+        period,
+        user.currency || getCurrency(),
+        lang === 'si' ? 'si' : 'en',
+        accounts,
+        lang === 'si' ? 'සියලු ගනුදෙනු වාර්තාව' : 'All Transactions Report',
+      );
+      const action = await shareOrDownloadFile(blob, `hm-wallet-transactions-${getSriLankaDate()}.pdf`, 'HM Wallet transactions', lang);
+      onShowToast(
+        action === 'shared'
+          ? (lang === 'si' ? 'සියලු ගනුදෙනු PDF එක Share කිරීමට සූදානම්.' : 'All transactions PDF is ready to share.')
+          : (lang === 'si' ? 'සියලු ගනුදෙනු PDF එක බාගත කළා.' : 'All transactions PDF downloaded.'),
+        'success'
+      );
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') return;
+      onShowToast(error instanceof Error ? error.message : (lang === 'si' ? 'PDF වාර්තාව සකස් කළ නොහැකි විය.' : 'Could not prepare the PDF report.'), 'error');
     }
   };
 
   const handleShareJsonBackup = async () => {
     try {
       const fileName = `hm-wallet-backup-${getSriLankaDate()}.json`;
-      await shareExportFile(new Blob([exportFullBackupJson(user.id)], { type: 'application/json' }), fileName, 'HM Wallet full backup');
-      onShowToast(lang === 'si' ? 'සම්පූර්ණ Backup එක Share කිරීමට සූදානම්.' : 'Full backup is ready to share.', 'success');
+      const action = await shareExportFile(new Blob([exportFullBackupJson(user.id)], { type: 'application/json' }), fileName, 'HM Wallet full backup');
+      onShowToast(action === 'shared'
+        ? (lang === 'si' ? 'සම්පූර්ණ Backup එක Share කිරීමට සූදානම්.' : 'Full backup is ready to share.')
+        : (lang === 'si' ? 'සම්පූර්ණ Backup එක බාගත කළා.' : 'Full backup downloaded.'), 'success');
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') return;
       onShowToast(error instanceof Error ? error.message : (lang === 'si' ? 'Backup එක Share කළ නොහැකි විය.' : 'Could not share the backup.'), 'error');
@@ -631,13 +618,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <a
-                href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.7.apk"
+                href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.8.apk"
                 download
                 target="_blank"
                 rel="noreferrer"
                 className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-sm"
               >
-                GitHub APK · 1.0.7
+                GitHub APK · 1.0.8
               </a>
               <a
                 href="https://drive.google.com/uc?export=download&id=1fzTynn1T3qNJdHBoSnBM-xeWlUtY7nf3"
@@ -713,7 +700,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <span>Data Management &amp; Backup</span>
           </h3>
         </div>
-        <p className="text-xs text-slate-500 dark:text-slate-400">Export or restore your transactions, wallets, and savings goals.</p>
+        <p className="text-xs text-slate-500 dark:text-slate-400">Export or restore your transactions, wallets, receipts, and savings goals.</p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
           {/* JSON Full Backup */}
@@ -775,6 +762,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div>
               <div className="text-xs font-bold text-slate-900 dark:text-white">Share Today’s Transactions (PDF)</div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Share a PDF of today’s income, expenses &amp; transfers</div>
+            </div>
+            <Send size={18} className="text-violet-500 shrink-0" />
+          </button>
+
+          <button
+            onClick={handleShareAllTransactionsPdf}
+            className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-violet-400 dark:hover:border-violet-600 text-left transition-all flex items-center justify-between"
+          >
+            <div>
+              <div className="text-xs font-bold text-slate-900 dark:text-white">Share All Transactions (PDF)</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Includes receipt images saved with transactions</div>
             </div>
             <Send size={18} className="text-violet-500 shrink-0" />
           </button>

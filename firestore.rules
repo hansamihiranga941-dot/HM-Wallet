@@ -46,7 +46,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'userId', 'type', 'amount', 'category', 'description', 'date', 'time',
-          'paymentMethod', 'accountId', 'toAccountId', 'receiptUrl', 'isRecurring', 'createdAt'
+          'paymentMethod', 'accountId', 'toAccountId', 'receiptUrl', 'receiptDriveUrl', 'isRecurring', 'createdAt'
         ])
         && data.id == transactionId && data.userId == userId
         && data.type in ['expense', 'income', 'transfer']
@@ -60,6 +60,7 @@ service cloud.firestore {
         && (!('time' in data) || (data.time is string && data.time.size() <= 10))
         && (!('toAccountId' in data) || (data.toAccountId is string && data.toAccountId.size() <= 128))
         && (!('receiptUrl' in data) || (data.receiptUrl is string && data.receiptUrl.size() <= 250000))
+        && (!('receiptDriveUrl' in data) || (data.receiptDriveUrl is string && data.receiptDriveUrl.size() <= 500 && data.receiptDriveUrl.matches('^https://drive\\.google\\.com/.*')))
         && (!('isRecurring' in data) || data.isRecurring is bool);
     }
 

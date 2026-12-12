@@ -57,6 +57,7 @@ export interface Transaction {
   accountId: string;
   toAccountId?: string; // used when type === 'transfer'
   receiptUrl?: string; // optional receipt image base64 data url
+  receiptDriveUrl?: string; // private Drive file link for the user's own spreadsheet exports
   isRecurring?: boolean;
   createdAt: number;
 }

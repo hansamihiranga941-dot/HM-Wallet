@@ -139,6 +139,7 @@
 
 /* Premium wallet shell with cinematic depth for the dark-only theme. */
 #root { min-height: 100dvh; }
+.hm-app-main { padding-bottom: calc(8rem + env(safe-area-inset-bottom)); }
 .dark #root {
   background-image:
     radial-gradient(ellipse at 16% 4%, rgb(34 197 94 / 7%), transparent 32%),

@@ -120,12 +120,13 @@ export async function syncDailyReminderNotification(lang: string = 'si'): Promis
   await LocalNotifications.schedule({
     notifications: dates.map((at, index) => ({
       id: DAILY_REMINDER_ID + index,
-      title: lang === 'si' ? '🔔 HM Wallet - හවස මතක් කිරීම' : '🔔 HM Wallet - Evening Reminder',
+      title: lang === 'si' ? 'HM Wallet - හවස මතක් කිරීම' : 'HM Wallet - Evening Reminder',
       body: lang === 'si'
         ? 'අද දවසේ ඔබගේ ආදායම් සහ වියදම් සටහන් කළාද? දැන්ම ඇතුළත් කරන්න!'
         : "Did you record today's income and expenses? Log them now!",
       schedule: { at, allowWhileIdle: true },
       channelId: REMINDER_CHANNEL_ID,
+      largeIcon: 'hm_wallet_notification',
       extra: { route: '/' },
     })),
   });
@@ -139,10 +140,11 @@ export async function sendNativeTestReminder(lang: string = 'si'): Promise<boole
   await LocalNotifications.schedule({
     notifications: [{
       id: TEST_REMINDER_ID,
-      title: lang === 'si' ? '🔔 HM Wallet - පරීක්ෂණය' : '🔔 HM Wallet - Test',
+      title: lang === 'si' ? 'HM Wallet - පරීක්ෂණය' : 'HM Wallet - Test',
       body: lang === 'si' ? 'මතක් කිරීම ක්‍රියාත්මකයි.' : 'Your reminder is working.',
       schedule: { at: new Date(Date.now() + 2000) },
       channelId: REMINDER_CHANNEL_ID,
+      largeIcon: 'hm_wallet_notification',
     }],
   });
   return true;

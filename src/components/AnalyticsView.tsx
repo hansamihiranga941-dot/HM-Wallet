@@ -27,6 +27,9 @@ import {
 } from '../utils/finance.ts';
 import { CategoryIcon } from './CategoryIcon.tsx';
 import { Language } from '../utils/i18n.ts';
+import { createAnalyticsPdf } from '../utils/analyticsPdf.ts';
+import { getCurrency } from '../utils/currency.ts';
+import { shareOrDownloadFile } from '../utils/exportFile.ts';
 
 interface AnalyticsViewProps {
   transactions: Transaction[];
@@ -44,6 +47,8 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   const isEn = lang === 'en';
   const [activeType, setActiveType] = useState<TransactionType>('expense');
   const [chartMonthsCount, setChartMonthsCount] = useState<number>(6);
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
 
   // Period-aware category breakdown
   const breakdown = calculateCategoryBreakdown(transactions, activeType, activePeriod);
@@ -68,8 +73,20 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   const avgDailyExpense = summary.totalExpense > 0 ? Math.round(summary.totalExpense / activeDaysCount) : 0;
 
   // Print monthly summary report
-  const handlePrintReport = () => {
-    window.print();
+  const handlePrintReport = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    setExportError('');
+    try {
+      const blob = await createAnalyticsPdf(summary, monthlyData, breakdown, activePeriod || 'all', getCurrency(), avgDailyExpense, isEn ? 'en' : 'si');
+      const suffix = (activePeriod || 'all').replace(/[^a-zA-Z0-9-]/g, '-');
+      await shareOrDownloadFile(blob, `hm-wallet-analytics-${suffix}.pdf`, 'HM Wallet Analytics', isEn ? 'en' : 'si');
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') return;
+      setExportError(error instanceof Error ? error.message : (isEn ? 'Could not prepare the analytics PDF.' : 'Analytics PDF සකස් කළ නොහැකි විය.'));
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   // Custom Tooltip for Recharts
@@ -188,13 +205,16 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
             <button
               onClick={handlePrintReport}
-              title={isEn ? 'Print report / PDF' : 'වාර්තාව මුද්‍රණය කරන්න / PDF'}
-              className="p-2 rounded-xl bg-slate-950 border border-slate-800 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors"
+              disabled={isExporting}
+              title={isEn ? 'Share or download full analytics PDF' : 'සම්පූර්ණ Analytics PDF Share / බාගන්න'}
+              aria-label={isEn ? 'Export analytics PDF' : 'Analytics PDF ලබාගන්න'}
+              className="min-h-10 px-3 rounded-xl bg-slate-950 border border-slate-800 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors disabled:opacity-50"
             >
-              <Printer size={15} />
+              <span className="flex items-center gap-1.5"><Printer size={15} />{isEn ? (isExporting ? 'Preparing…' : 'PDF') : (isExporting ? 'සකස් කරමින්…' : 'PDF')}</span>
             </button>
           </div>
         </div>
+        {exportError && <p role="alert" className="text-xs text-rose-300">{exportError}</p>}
 
         {/* Recharts Bar Chart Container */}
         <div className="w-full h-64 pt-2">

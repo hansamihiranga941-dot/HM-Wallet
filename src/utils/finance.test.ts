@@ -11,7 +11,7 @@ import {
 } from './finance.ts';
 import type { Transaction } from '../types/finance.ts';
 import { hashPassword, sanitizeCsvCell, validateBackupJson } from './security.ts';
-import { exportTransactionsForDateToCsv } from './storage.ts';
+import { exportTransactionsForDateToCsv, exportTransactionsToCsv } from './storage.ts';
 
 const mockTransactions: Transaction[] = [
   {
@@ -197,6 +197,15 @@ test('daily CSV export includes only transactions for the selected date', () => 
   assert.match(csv, /Date,Type,Category,Description,Amount,Payment Method,Account ID/);
   assert.match(csv, /2026-11-01/);
   assert.doesNotMatch(csv, /2026-11-02/);
+});
+
+test('transaction CSV keeps private Drive receipt links and marks locally attached receipts', () => {
+  const csv = exportTransactionsToCsv([
+    { ...mockTransactions[0], receiptUrl: 'data:image/jpeg;base64,abc', receiptDriveUrl: 'https://drive.google.com/file/d/private-id/view' },
+    { ...mockTransactions[1], receiptUrl: 'data:image/jpeg;base64,xyz' },
+  ], 'Test User');
+  assert.match(csv, /https:\/\/drive\.google\.com\/file\/d\/private-id\/view/);
+  assert.match(csv, /Attached; included in full PDF and JSON backup/);
 });
 
 test('hashPassword produces consistent hashed string for a given salt', async () => {

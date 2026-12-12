@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useRef, useMemo } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Capacitor } from '@capacitor/core';
 import { BiometryType, NativeBiometric } from '@capgo/capacitor-native-biometric';
@@ -42,7 +42,6 @@ import { SummaryCards } from './components/SummaryCards.tsx';
 import { TransactionList } from './components/TransactionList.tsx';
 import { TransactionModal } from './components/TransactionModal.tsx';
 import { BudgetsAndGoalsView } from './components/BudgetsAndGoalsView.tsx';
-import { AnalyticsView } from './components/AnalyticsView.tsx';
 import { ProfileView } from './components/ProfileView.tsx';
 import { BottomNav } from './components/BottomNav.tsx';
 import { AuthScreen } from './components/AuthScreen.tsx';
@@ -75,6 +74,8 @@ import {
 import {
   syncTransactionsToGoogleSheet,
 } from './services/googleSheets.ts';
+
+const AnalyticsView = lazy(() => import('./components/AnalyticsView.tsx').then((module) => ({ default: module.AnalyticsView })));
 
 export default function App() {
   const [user, setUser] = useState<UserAccount | null>(() => getActiveUser());
@@ -600,7 +601,25 @@ export default function App() {
     });
     const token = getCachedAccessToken();
     if (token && user.googleSheetId) {
-      syncTransactionsToGoogleSheet(token, user.googleSheetId, updatedList).catch(() => {});
+      void syncTransactionsToGoogleSheet(token, user.googleSheetId, updatedList).then((sheetTransactions) => {
+        const receiptLinks = new Map(sheetTransactions.filter((item) => item.receiptDriveUrl).map((item) => [item.id, item.receiptDriveUrl!]));
+        if (!receiptLinks.size) return;
+        const latestLocal = getUserTransactions(user.id).map((item) => receiptLinks.has(item.id)
+          ? { ...item, receiptDriveUrl: receiptLinks.get(item.id) }
+          : item);
+        setTransactions(latestLocal);
+        saveUserTransactions(user.id, latestLocal);
+        sheetTransactions.forEach((item) => {
+          if (item.receiptDriveUrl && updatedList.find((original) => original.id === item.id)?.receiptDriveUrl !== item.receiptDriveUrl) {
+            void saveTransactionToFirestore(user.id, item).catch(() => {});
+          }
+        });
+      }).catch((error) => {
+        console.warn('Google Sheets transaction export failed:', error);
+        showToast(lang === 'si'
+          ? 'Google Sheets වෙත දත්ත යැවිය නොහැකි විය. Google සම්බන්ධතාවය පරීක්ෂා කරන්න.'
+          : 'Could not send the data to Google Sheets. Check the Google connection.', 'warning');
+      });
     }
   };
 
@@ -714,12 +733,33 @@ export default function App() {
   // Reload data from storage (after backup restore or demo load)
   const handleReloadUserData = () => {
     if (!user) return;
-    setTransactions(getUserTransactions(user.id));
-    setAccounts(getUserAccounts(user.id));
-    setGoals(getUserGoals(user.id));
-    setRecurringRules(getUserRecurringRules(user.id));
+    const restoredTransactions = getUserTransactions(user.id);
+    const restoredAccounts = getUserAccounts(user.id);
+    const restoredGoals = getUserGoals(user.id);
+    const restoredRecurringRules = getUserRecurringRules(user.id);
+    setTransactions(restoredTransactions);
+    setAccounts(restoredAccounts);
+    setGoals(restoredGoals);
+    setRecurringRules(restoredRecurringRules);
     const active = getActiveUser();
-    if (active) setUser(active);
+    if (active) {
+      setUser(active);
+      void (async () => {
+        try {
+          const cloud = await fetchCloudUserData(user.id);
+          const restoredIds = new Set(restoredTransactions.map((transaction) => transaction.id));
+          await Promise.all([
+            ...cloud.transactions.filter((transaction) => !restoredIds.has(transaction.id)).map((transaction) => deleteTransactionFromFirestore(user.id, transaction.id)),
+            ...restoredTransactions.map((transaction) => saveTransactionToFirestore(user.id, transaction)),
+            saveUserToFirestore(active, { accounts: restoredAccounts, goals: restoredGoals, recurringRules: restoredRecurringRules }),
+          ]);
+          showToast(lang === 'si' ? 'Restore කළ දත්ත Cloud එකට sync කළා.' : 'Restored data synced to the cloud.', 'success');
+        } catch (error) {
+          console.warn('Restored backup could not be synchronized to Firestore:', error);
+          showToast(lang === 'si' ? 'දත්ත මේ device එකට restore කළා; Cloud sync කිරීමට නොහැකි විය.' : 'Data was restored on this device, but could not sync to the cloud.', 'warning');
+        }
+      })();
+    }
   };
 
   // Available months for selector
@@ -798,7 +838,7 @@ export default function App() {
       />
 
       {/* Main Content */}
-      <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-5 py-4 md:py-6 pb-[calc(6rem+env(safe-area-inset-bottom))] space-y-5">
+      <main className="hm-app-main flex-1 w-full max-w-7xl mx-auto px-3 sm:px-5 py-4 md:py-6 pb-32 space-y-5">
         <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={activeTab}
@@ -859,6 +899,7 @@ export default function App() {
                 onViewReceipt={(url, title) => setReceiptViewer({ url, title })}
                 activePeriod={selectedMonth}
                 lang={lang}
+                userName={user.name}
               />
             </div>
           </div>
@@ -896,6 +937,7 @@ export default function App() {
               onViewReceipt={(url, title) => setReceiptViewer({ url, title })}
               activePeriod={selectedMonth}
               lang={lang}
+              userName={user.name}
             />
           </div>
         )}
@@ -918,12 +960,14 @@ export default function App() {
 
         {/* Tab 4: Analytics */}
         {activeTab === 'analytics' && (
-          <AnalyticsView
-            transactions={transactions}
-            summary={summary}
-            activePeriod={selectedMonth}
-            lang={lang}
-          />
+          <Suspense fallback={<div role="status" className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 text-center text-sm text-slate-400">{lang === 'si' ? 'Analytics පූරණය වෙමින්…' : 'Loading analytics…'}</div>}>
+            <AnalyticsView
+              transactions={transactions}
+              summary={summary}
+              activePeriod={selectedMonth}
+              lang={lang}
+            />
+          </Suspense>
         )}
 
         {/* Tab 5: Profile & Backup */}

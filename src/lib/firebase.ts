@@ -66,13 +66,10 @@ export const db: Firestore = (() => {
 // Initialize Auth
 export const auth = getAuth(app);
 
-// Google Auth Provider with Google Sheets and Drive scopes
+// Request only the per-file Drive permission used for private receipts and the Sheets API.
 export const googleProvider = new GoogleAuthProvider();
-googleProvider.addScope('https://www.googleapis.com/auth/drive');
 googleProvider.addScope('https://www.googleapis.com/auth/drive.file');
-googleProvider.addScope('https://www.googleapis.com/auth/drive.readonly');
 googleProvider.addScope('https://www.googleapis.com/auth/spreadsheets');
-googleProvider.addScope('https://www.googleapis.com/auth/spreadsheets.readonly');
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 /** Passwordless Firebase sign-in. Firebase emails a secure link, not a numeric OTP. */
@@ -103,7 +100,7 @@ export const sendFirebasePasswordResetEmail = (email: string) =>
   sendPasswordResetEmail(auth, email, {
     // Firebase's action handler returns users to the live web app. Capacitor's
     // capacitor://localhost origin is not a valid Firebase continue URL.
-    url: 'https://hmwallet-01.web.app/',
+    url: 'https://hmwallet.web.app/',
     handleCodeInApp: false,
   });
 

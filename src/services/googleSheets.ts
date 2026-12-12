@@ -98,7 +98,7 @@ export async function createOrGetSpreadsheet(
  */
 async function initializeSheetHeaders(accessToken: string, spreadsheetId: string) {
   const transactionHeaders = [
-    ['දිනය (Date)', 'වර්ගය (Type)', 'කාණ්ඩය (Category)', 'විස්තරය (Description)', 'මුදල (රු. LKR)', 'ගෙවීම් ක්‍රමය (Method)'],
+    ['දිනය (Date)', 'වර්ගය (Type)', 'කාණ්ඩය (Category)', 'විස්තරය (Description)', 'මුදල (Amount)', 'ගෙවීම් ක්‍රමය (Method)', 'රිසිට්පත (Receipt)'],
   ];
 
   const memberHeaders = [
@@ -106,7 +106,7 @@ async function initializeSheetHeaders(accessToken: string, spreadsheetId: string
   ];
 
   await fetch(
-    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/ගනුදෙනු වාර්තා!A1:F1?valueInputOption=USER_ENTERED`,
+    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/ගනුදෙනු වාර්තා!A1:G1?valueInputOption=RAW`,
     {
       method: 'PUT',
       headers: {
@@ -118,7 +118,7 @@ async function initializeSheetHeaders(accessToken: string, spreadsheetId: string
   );
 
   await fetch(
-    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/ලියාපදිංචි වූවන්!A1:G1?valueInputOption=USER_ENTERED`,
+    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/ලියාපදිංචි වූවන්!A1:G1?valueInputOption=RAW`,
     {
       method: 'PUT',
       headers: {
@@ -138,37 +138,80 @@ export async function syncTransactionsToGoogleSheet(
   spreadsheetId: string,
   transactions: Transaction[]
 ) {
-  const rows = transactions.map((t) => {
+  const enrichedTransactions = await Promise.all(transactions.map(async (t) => {
     const catMeta = CATEGORIES[t.category];
-    const typeLabel = t.type === 'income' ? 'ආදායම (Income)' : 'වියදම (Expense)';
+    const typeLabel = t.type === 'income' ? 'ආදායම (Income)' : t.type === 'expense' ? 'වියදම (Expense)' : 'හුවමාරුව (Transfer)';
     const catLabel = catMeta ? catMeta.nameSi : t.category;
-    return [
+    const receiptLink = t.receiptUrl ? await ensurePrivateDriveReceipt(accessToken, t.id, t.receiptUrl) : '';
+    const enriched = receiptLink && t.receiptDriveUrl !== receiptLink ? { ...t, receiptDriveUrl: receiptLink } : t;
+    return { transaction: enriched, row: [
       t.date,
       typeLabel,
       catLabel,
       t.description || catLabel,
       t.amount,
       t.paymentMethod === 'cash' ? 'මුදල් (Cash)' : t.paymentMethod === 'card' ? 'කාඩ්පත් (Card)' : 'Online',
-    ];
-  });
+      receiptLink,
+    ] };
+  }));
+  const rows = enrichedTransactions.map((item) => item.row);
 
   const allValues = [
-    ['දිනය (Date)', 'වර්ගය (Type)', 'කාණ්ඩය (Category)', 'විස්තරය (Description)', 'මුදල (රු. LKR)', 'ගෙවීම් ක්‍රමය (Method)'],
+    ['දිනය (Date)', 'වර්ගය (Type)', 'කාණ්ඩය (Category)', 'විස්තරය (Description)', 'මුදල (Amount)', 'ගෙවීම් ක්‍රමය (Method)', 'රිසිට්පත (private Drive link)'],
     ...rows,
   ];
 
   // Clear and update
-  await fetch(
-    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/ගනුදෙනු වාර්තා!A1:F${allValues.length}?valueInputOption=USER_ENTERED`,
+  // Fail visibly if the export was rejected; silently returning made web exports look complete when they were not.
+  // The body contains only the user's own sheet rows and private Drive receipt URLs.
+  const response = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/ගනුදෙනු වාර්තා!A1:G${allValues.length}?valueInputOption=RAW`,
     {
       method: 'PUT',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-      },
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ values: allValues }),
     }
   );
+  if (!response.ok) throw new Error(`Google Sheets sync failed (${response.status}).`);
+  return enrichedTransactions.map((item) => item.transaction);
+}
+
+async function ensurePrivateDriveReceipt(accessToken: string, transactionId: string, dataUrl: string): Promise<string> {
+  if (!dataUrl.startsWith('data:image/')) return '';
+  const safeId = transactionId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+  const query = encodeURIComponent(`appProperties has { key='hmWalletTransactionId' and value='${safeId}' } and trashed=false`);
+  const search = await fetch(`https://www.googleapis.com/drive/v3/files?q=${query}&pageSize=1&fields=files(id,webViewLink)`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!search.ok) throw new Error(`Could not look up the private receipt in Drive (${search.status}).`);
+  const found = (await search.json()).files?.[0];
+  if (found?.id) return found.webViewLink || `https://drive.google.com/file/d/${found.id}/view`;
+
+  const [header, encoded = ''] = dataUrl.split(',', 2);
+  const mimeType = /^data:(image\/[a-zA-Z0-9.+-]+);base64$/.exec(header)?.[1];
+  if (!mimeType) return '';
+  const binary = atob(encoded);
+  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  const boundary = `hmwallet_${safeId}`;
+  const metadata = JSON.stringify({
+    name: `HM Wallet receipt ${safeId}.${mimeType.split('/')[1] || 'jpg'}`,
+    mimeType,
+    appProperties: { hmWalletTransactionId: safeId },
+  });
+  const multipart = new Blob([
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n`,
+    `--${boundary}\r\nContent-Type: ${mimeType}\r\n\r\n`,
+    bytes,
+    `\r\n--${boundary}--`,
+  ], { type: `multipart/related; boundary=${boundary}` });
+  const upload = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,webViewLink', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': `multipart/related; boundary=${boundary}` },
+    body: multipart,
+  });
+  if (!upload.ok) throw new Error(`Could not upload the receipt privately to Drive (${upload.status}).`);
+  const saved = await upload.json();
+  return saved.webViewLink || `https://drive.google.com/file/d/${saved.id}/view`;
 }
 
 /**
@@ -195,7 +238,7 @@ export async function syncMembersToGoogleSheet(
   ];
 
   await fetch(
-    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/ලියාපදිංචි වූවන්!A1:G${allValues.length}?valueInputOption=USER_ENTERED`,
+    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/ලියාපදිංචි වූවන්!A1:G${allValues.length}?valueInputOption=RAW`,
     {
       method: 'PUT',
       headers: {

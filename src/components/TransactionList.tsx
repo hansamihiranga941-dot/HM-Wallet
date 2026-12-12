@@ -12,6 +12,7 @@ import {
   Paperclip,
   ArrowLeftRight,
   Download,
+  Printer,
   Building2,
   Smartphone,
   Wallet,
@@ -22,6 +23,9 @@ import { filterTransactions, formatRupees, groupTransactionsByDate } from '../ut
 import { exportTransactionsToCsv } from '../utils/storage.ts';
 import { CategoryIcon } from './CategoryIcon.tsx';
 import { Language } from '../utils/i18n.ts';
+import { createDailyTransactionsPdf } from '../utils/dailyTransactionsPdf.ts';
+import { getCurrency } from '../utils/currency.ts';
+import { shareOrDownloadFile } from '../utils/exportFile.ts';
 
 interface TransactionListProps {
   transactions: Transaction[];
@@ -32,6 +36,7 @@ interface TransactionListProps {
   onViewReceipt: (url: string, title: string) => void;
   activePeriod?: string;
   lang: Language;
+  userName: string;
 }
 
 export const TransactionList: React.FC<TransactionListProps> = ({
@@ -43,6 +48,7 @@ export const TransactionList: React.FC<TransactionListProps> = ({
   onViewReceipt,
   activePeriod,
   lang,
+  userName,
 }) => {
   const isEn = lang === 'en';
   const [typeFilter, setTypeFilter] = useState<'all' | 'expense' | 'income' | 'transfer'>('all');
@@ -51,6 +57,8 @@ export const TransactionList: React.FC<TransactionListProps> = ({
   const [accountFilter, setAccountFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [exportError, setExportError] = useState('');
+  const [isExporting, setIsExporting] = useState(false);
 
   const filtered = filterTransactions(transactions, {
     type: typeFilter,
@@ -80,23 +88,42 @@ export const TransactionList: React.FC<TransactionListProps> = ({
     }
   };
 
-  const handleDownloadCsv = () => {
-    const csv = exportTransactionsToCsv(filtered, 'User');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `transactions-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+  const handleDownloadCsv = async () => {
+    try {
+      const csv = exportTransactionsToCsv(filtered, userName);
+      await shareOrDownloadFile(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `transactions-${new Date().toISOString().slice(0, 10)}.csv`, 'HM Wallet transactions CSV', lang);
+      setExportError('');
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') return;
+      setExportError(error instanceof Error ? error.message : (isEn ? 'Could not export transactions.' : 'ගනුදෙනු Export කළ නොහැකි විය.'));
+    }
+  };
+
+  const handleExportPdf = async () => {
+    if (!filtered.length || isExporting) {
+      if (!filtered.length) setExportError(isEn ? 'There are no matching transactions to export.' : 'Export කිරීමට ගැළපෙන ගනුදෙනු නැත.');
+      return;
+    }
+    setIsExporting(true);
+    setExportError('');
+    try {
+      const reportPeriod = activePeriod && activePeriod !== 'all' ? activePeriod : (isEn ? 'All dates' : 'සියලු දින');
+      const title = isEn ? 'Transactions Report' : 'ගනුදෙනු වාර්තාව';
+      const pdf = await createDailyTransactionsPdf(filtered, userName, reportPeriod, getCurrency(), isEn ? 'en' : 'si', accounts, title);
+      await shareOrDownloadFile(pdf, `hm-wallet-transactions-${new Date().toISOString().slice(0, 10)}.pdf`, 'HM Wallet transactions', lang);
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') return;
+      setExportError(error instanceof Error ? error.message : (isEn ? 'Could not prepare the PDF.' : 'PDF සකස් කළ නොහැකි විය.'));
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   return (
     <div className="space-y-4">
       {/* Search and Filters Header */}
       <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 backdrop-blur-md space-y-3">
-        {/* Top search & CSV export */}
+        {/* Search and export actions */}
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -117,15 +144,16 @@ export const TransactionList: React.FC<TransactionListProps> = ({
             )}
           </div>
 
-          <button
-            onClick={handleDownloadCsv}
-            title={isEn ? 'Download as CSV (Excel / Sheets)' : 'CSV ලෙස බාගන්න (Excel / Sheets)'}
-            className="px-3 py-2 text-xs font-medium text-slate-300 hover:text-white bg-slate-950 border border-slate-800 rounded-xl hover:bg-slate-800 transition-colors flex items-center gap-1.5 shrink-0"
-          >
-            <Download size={14} className="text-indigo-400" />
-            <span className="hidden sm:inline">CSV</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button onClick={handleDownloadCsv} title={isEn ? 'Share or download CSV for Excel / Sheets' : 'Excel / Sheets සඳහා CSV Share / බාගන්න'} className="min-h-10 px-2.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-950 border border-slate-800 rounded-xl hover:bg-slate-800 transition-colors flex items-center gap-1.5 shrink-0">
+              <Download size={14} className="text-indigo-400" /><span>CSV</span>
+            </button>
+            <button onClick={handleExportPdf} disabled={isExporting} title={isEn ? 'Export all matching transactions and receipts to PDF' : 'ගැළපෙන ගනුදෙනු හා රිසිට්පත් PDF කරන්න'} className="min-h-10 px-2.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-950 border border-slate-800 rounded-xl hover:bg-slate-800 transition-colors flex items-center gap-1.5 shrink-0 disabled:opacity-50">
+              <Printer size={14} className="text-violet-400" /><span>{isExporting ? (isEn ? 'PDF…' : 'සකසමින්…') : 'PDF'}</span>
+            </button>
+          </div>
         </div>
+        {exportError && <p role="alert" className="text-xs text-rose-300">{exportError}</p>}
 
         {/* Type & Date Range Filter Bars */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -239,6 +267,7 @@ export const TransactionList: React.FC<TransactionListProps> = ({
                 : 'bg-slate-950 border border-slate-800 text-slate-400 hover:text-slate-200'
             }`}
           >
+            <Tag size={12} className="text-indigo-300" />
             {isEn ? 'All categories' : 'සියලු කාණ්ඩ'}
           </button>
           {Object.values(CATEGORIES).map((cat) => (
@@ -251,7 +280,7 @@ export const TransactionList: React.FC<TransactionListProps> = ({
                   : 'bg-slate-950/70 border border-slate-800 text-slate-400 hover:text-slate-200'
               }`}
             >
-              <span style={{ color: cat.color }}>●</span>
+              <CategoryIcon category={cat.id} size={13} showBg={false} />
               <span>{isEn ? cat.nameEn : cat.nameSi}</span>
             </button>
           ))}

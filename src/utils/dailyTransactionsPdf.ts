@@ -44,6 +44,7 @@ function renderPage(
   accounts: Account[],
   pageNumber: number,
   pageCount: number,
+  reportTitle: string,
 ): Uint8Array {
   const canvas = document.createElement('canvas');
   canvas.width = PAGE_WIDTH;
@@ -65,7 +66,7 @@ function renderPage(
   context.fillText('HM WALLET', 76, 78);
   context.fillStyle = '#ffffff';
   context.font = '800 48px "Plus Jakarta Sans", "Noto Sans Sinhala", Arial, sans-serif';
-  context.fillText(lang === 'si' ? 'දෛනික ගනුදෙනු වාර්තාව' : 'Daily Transactions Report', 76, 156, 1080);
+  context.fillText(reportTitle, 76, 156, 1080);
   context.font = '500 27px "Plus Jakarta Sans", "Noto Sans Sinhala", Arial, sans-serif';
   context.fillStyle = '#e0e7ff';
   context.fillText(date, 76, 220);
@@ -146,33 +147,66 @@ function renderPage(
   return imageBytes;
 }
 
-export async function createDailyTransactionsPdf(
-  transactions: Transaction[],
+async function renderReceiptPage(
+  transaction: Transaction,
   userName: string,
-  date: string,
   currency: string,
+  locale: string,
   lang: 'si' | 'en',
-  accounts: Account[],
-): Promise<Blob> {
-  if (!transactions.length) throw new Error('No transactions to export for today.');
-  if (document.fonts?.ready) await document.fonts.ready;
+  pageNumber: number,
+  pageCount: number,
+): Promise<Uint8Array | null> {
+  if (!transaction.receiptUrl?.startsWith('data:image/')) return null;
+  const image = new Image();
+  image.src = transaction.receiptUrl;
+  try {
+    await image.decode();
+  } catch {
+    return null;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = PAGE_WIDTH;
+  canvas.height = PAGE_HEIGHT;
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+  context.fillStyle = '#f8fafc';
+  context.fillRect(0, 0, PAGE_WIDTH, PAGE_HEIGHT);
+  context.fillStyle = '#312e81';
+  context.fillRect(0, 0, PAGE_WIDTH, 230);
+  context.fillStyle = '#c4b5fd';
+  context.font = '700 28px "Plus Jakarta Sans", Arial, sans-serif';
+  context.fillText('HM WALLET', 76, 72);
+  context.fillStyle = '#fff';
+  context.font = '800 42px "Plus Jakarta Sans", Arial, sans-serif';
+  context.fillText(lang === 'si' ? 'ගනුදෙනු රිසිට්පත' : 'Transaction receipt', 76, 142, 1080);
+  context.fillStyle = '#0f172a';
+  context.font = '700 26px "Plus Jakarta Sans", Arial, sans-serif';
+  context.fillText(transaction.description || (lang === 'si' ? 'ගනුදෙනුව' : 'Transaction'), 76, 285, 1080);
+  context.font = '500 22px "Plus Jakarta Sans", Arial, sans-serif';
+  context.fillStyle = '#475569';
+  context.fillText(`${transaction.date} · ${userName}`, 76, 330, 1080);
+  context.fillText(currencyText(transaction.amount, currency, locale), 76, 372, 1080);
+  const maxWidth = 1050;
+  const maxHeight = 1180;
+  const scale = Math.min(maxWidth / image.width, maxHeight / image.height);
+  const width = image.width * scale;
+  const height = image.height * scale;
+  context.fillStyle = '#fff';
+  roundedRect(context, 75, 420, 1090, 1225, 18);
+  context.fill();
+  context.drawImage(image, 95 + (1050 - width) / 2, 440 + (1180 - height) / 2, width, height);
+  context.fillStyle = '#64748b';
+  context.font = '500 18px "Plus Jakarta Sans", Arial, sans-serif';
+  context.textAlign = 'right';
+  context.fillText(`${pageNumber} / ${pageCount} · HM Wallet`, 1164, 1700);
+  const jpeg = canvas.toDataURL('image/jpeg', 0.9).split(',')[1];
+  const binary = atob(jpeg);
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
 
-  const sorted = [...transactions].sort((a, b) => (a.time || '').localeCompare(b.time || '') || a.createdAt - b.createdAt);
-  const pageCount = Math.ceil(sorted.length / ROWS_PER_PAGE);
-  const locale = lang === 'si' ? 'si-LK' : 'en';
-  const images = Array.from({ length: pageCount }, (_, index) => renderPage(
-    sorted.slice(index * ROWS_PER_PAGE, (index + 1) * ROWS_PER_PAGE),
-    sorted,
-    userName,
-    date,
-    currency,
-    locale,
-    lang,
-    accounts,
-    index + 1,
-    pageCount,
-  ));
-
+export function pdfBlobFromJpegs(images: Uint8Array[]): Blob {
+  if (!images.length) throw new Error('No report pages to export.');
+  const pageCount = images.length;
   const objects: Uint8Array[] = [];
   const pageIds = images.map((_, index) => 3 + index * 3);
   objects.push(textEncoder('<< /Type /Catalog /Pages 2 0 R >>'));
@@ -204,7 +238,44 @@ export async function createDailyTransactionsPdf(
   const xref = [`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`, ...offsets.slice(1).map((offset) => `${String(offset).padStart(10, '0')} 00000 n \n`)];
   parts.push(textEncoder(`${xref.join('')}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`));
   const pdfBytes = concatenate(parts);
-  const pdfBuffer = new ArrayBuffer(pdfBytes.length);
+  const pdfBuffer = new ArrayBuffer(pdfBytes.byteLength);
   new Uint8Array(pdfBuffer).set(pdfBytes);
   return new Blob([pdfBuffer], { type: 'application/pdf' });
+}
+
+export async function createDailyTransactionsPdf(
+  transactions: Transaction[],
+  userName: string,
+  date: string,
+  currency: string,
+  lang: 'si' | 'en',
+  accounts: Account[],
+  reportTitle?: string,
+): Promise<Blob> {
+  if (!transactions.length) throw new Error('No transactions to export for today.');
+  if (document.fonts?.ready) await document.fonts.ready;
+
+  const sorted = [...transactions].sort((a, b) => (a.time || '').localeCompare(b.time || '') || a.createdAt - b.createdAt);
+  const transactionPageCount = Math.ceil(sorted.length / ROWS_PER_PAGE);
+  const receiptTransactions = sorted.filter((transaction) => transaction.receiptUrl?.startsWith('data:image/'));
+  const pageCount = transactionPageCount + receiptTransactions.length;
+  const locale = lang === 'si' ? 'si-LK' : 'en';
+  const images = Array.from({ length: transactionPageCount }, (_, index) => renderPage(
+    sorted.slice(index * ROWS_PER_PAGE, (index + 1) * ROWS_PER_PAGE),
+    sorted,
+    userName,
+    date,
+    currency,
+    locale,
+    lang,
+    accounts,
+    index + 1,
+    pageCount,
+    reportTitle || (lang === 'si' ? 'දෛනික ගනුදෙනු වාර්තාව' : 'Daily Transactions Report'),
+  ));
+  for (let index = 0; index < receiptTransactions.length; index += 1) {
+    const receiptPage = await renderReceiptPage(receiptTransactions[index], userName, currency, locale, lang, transactionPageCount + index + 1, pageCount);
+    if (receiptPage) images.push(receiptPage);
+  }
+  return pdfBlobFromJpegs(images);
 }

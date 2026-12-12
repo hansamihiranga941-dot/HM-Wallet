@@ -555,6 +555,7 @@ export function exportTransactionsToCsv(transactions: Transaction[], userName: s
     'Amount',
     'Payment Method',
     'Account ID',
+    'Receipt (private Drive link; see PDF / backup if blank)',
   ];
 
   const rows = transactions.map((t) => [
@@ -567,6 +568,7 @@ export function exportTransactionsToCsv(transactions: Transaction[], userName: s
     t.amount,
     sanitizeCsvCell(t.paymentMethod),
     sanitizeCsvCell(t.accountId),
+    sanitizeCsvCell(t.receiptDriveUrl || (t.receiptUrl ? 'Attached; included in full PDF and JSON backup' : '')),
   ]);
 
   // UTF-8 Byte Order Mark (\uFEFF) ensures Excel opens Sinhala Unicode without mojibake
@@ -633,10 +635,10 @@ export function importFullBackupJson(userId: string, jsonString: string): { succ
     }
 
     const { transactions, accounts, savingsGoals, recurringRules, user } = validation.data;
-    saveUserTransactions(userId, transactions);
-    if (accounts && Array.isArray(accounts)) saveUserAccounts(userId, accounts);
-    if (savingsGoals && Array.isArray(savingsGoals)) saveUserGoals(userId, savingsGoals);
-    if (recurringRules && Array.isArray(recurringRules)) saveUserRecurringRules(userId, recurringRules);
+    saveUserTransactions(userId, transactions.map((transaction) => ({ ...transaction, userId })));
+    if (accounts && Array.isArray(accounts)) saveUserAccounts(userId, accounts.map((account) => ({ ...account, userId })));
+    if (savingsGoals && Array.isArray(savingsGoals)) saveUserGoals(userId, savingsGoals.map((goal) => ({ ...goal, userId })));
+    if (recurringRules && Array.isArray(recurringRules)) saveUserRecurringRules(userId, recurringRules.map((rule) => ({ ...rule, userId })));
 
     if (user?.monthlyBudgetLimit) {
       updateUserBudgetLimit(userId, user.monthlyBudgetLimit, user.categoryBudgets);
