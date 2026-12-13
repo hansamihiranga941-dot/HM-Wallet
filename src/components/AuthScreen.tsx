@@ -44,7 +44,7 @@ import { getCurrencyForCountry, getCurrencyName, getSupportedCurrencies, setCurr
 import { nextMonthlySalaryDate } from '../utils/recurringDates.ts';
 import { isAppleMobileDevice } from '../utils/device.ts';
 import { isValidInternationalPhone, normalizeInternationalPhone, PHONE_COUNTRIES } from '../utils/phoneCountries.ts';
-import { createEmailPasswordUser, sendFirebasePasswordResetEmail, signInEmailPasswordUser, googleSignIn, facebookSignIn } from '../lib/firebase.ts';
+import { createEmailPasswordUser, sendFirebasePasswordResetEmail, signInEmailPasswordUser, googleSignIn } from '../lib/firebase.ts';
 import {
   saveUserToFirestore,
   saveWalletDataToFirestore,
@@ -72,7 +72,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [loginIdentifier, setLoginIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
-  const [socialLoading, setSocialLoading] = useState<'google' | 'facebook' | null>(null);
+  const [socialLoading, setSocialLoading] = useState<'google' | null>(null);
 
   // Sign Up fields
   const [name, setName] = useState('');
@@ -125,17 +125,15 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     }
   };
 
-  const handleSocialSignIn = async (provider: 'google' | 'facebook') => {
+  const handleGoogleSignIn = async () => {
     setErrorMsg('');
     setSuccessMsg('');
-    setSocialLoading(provider);
+    setSocialLoading('google');
     try {
-      const result = provider === 'google' ? await googleSignIn() : await facebookSignIn();
+      const result = await googleSignIn();
       if (!result) throw new Error('Social sign-in was cancelled.');
       const socialUser = result.user;
-      const accessToken = provider === 'google' && 'accessToken' in result
-        ? (result as Awaited<ReturnType<typeof googleSignIn>>)?.accessToken || null
-        : null;
+      const accessToken = result.accessToken || null;
       const emailAddress = socialUser.email?.trim().toLowerCase();
       if (!emailAddress) throw new Error('email-required');
 
@@ -149,7 +147,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         name: socialUser.displayName || existing?.user.name || emailAddress.split('@')[0],
         email: emailAddress,
         registeredAt: existing?.user.registeredAt || socialUser.metadata.creationTime || new Date().toISOString(),
-        authProvider: provider,
+        authProvider: 'google',
         ...(socialUser.photoURL ? { photoDataUrl: socialUser.photoURL } : {}),
       };
 
@@ -169,13 +167,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       setSuccessMsg(lang === 'si' ? 'සාර්ථකව පිවිසුණා. ඔබේ දත්ත sync කරමින් පවතී.' : 'Signed in. Syncing your data.');
       onLoginSuccess(profile, accessToken);
     } catch (error: any) {
-      console.error(`${provider} sign-in failed:`, error);
+      console.error('Google sign-in failed:', error);
       if (error?.message === 'email-required') {
         setErrorMsg(lang === 'si' ? 'මෙම ගිණුමෙන් Email ලිපිනය ලබාගත නොහැක. Email/password පිවිසුම භාවිත කරන්න.' : 'This account did not provide an email address. Please use email and password sign-in.');
       } else if (error?.code === 'auth/operation-not-allowed' || error?.code === 'auth/configuration-not-found') {
         setErrorMsg(lang === 'si'
-          ? `${provider === 'google' ? 'Google' : 'Facebook'} පිවිසුම Firebase Console හි සක්‍රිය කළ යුතුයි.`
-          : `${provider === 'google' ? 'Google' : 'Facebook'} sign-in must be enabled in Firebase Console.`);
+          ? 'Google පිවිසුම Firebase Console හි සක්‍රිය කළ යුතුයි.'
+          : 'Google sign-in must be enabled in Firebase Console.');
       } else if (error?.code === 'auth/unauthorized-domain') {
         setErrorMsg(lang === 'si' ? `මෙම වෙබ් ලිපිනය Firebase Authentication > Settings > Authorized domains තුළ එක් කරන්න: ${window.location.hostname}` : `Add ${window.location.hostname} under Firebase Authentication > Settings > Authorized domains.`);
       } else if (error?.code === 'auth/popup-blocked' || error?.code === 'auth/web-storage-unsupported') {
@@ -184,7 +182,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         setErrorMsg(lang === 'si' ? 'මෙම Email එකට වෙනත් පිවිසුම් ක්‍රමයක් තිබේ. මුල් ක්‍රමය භාවිත කරන්න.' : 'This email already uses another sign-in method. Use the original method.');
       } else {
         const code = typeof error?.code === 'string' ? ` (${error.code})` : '';
-        setErrorMsg(lang === 'si' ? `සමාජ ගිණුමෙන් පිවිසිය නොහැකි විය. Firebase provider/domain සැකසුම් පරීක්ෂා කරන්න${code}.` : `Could not sign in with this provider. Check Firebase provider/domain settings${code}.`);
+        setErrorMsg(lang === 'si' ? `Google ගිණුමෙන් පිවිසිය නොහැකි විය. Firebase provider/domain සැකසුම් පරීක්ෂා කරන්න${code}.` : `Could not sign in with Google. Check Firebase provider/domain settings${code}.`);
       }
     } finally {
       setSocialLoading(null);
@@ -664,12 +662,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           </form>
           <div className="mt-4 space-y-2">
             <div className="flex items-center gap-3 text-[10px] font-medium text-slate-400"><span className="h-px flex-1 bg-slate-200 dark:bg-slate-800" /><span>{lang === 'si' ? 'නැතිනම්' : 'OR CONTINUE WITH'}</span><span className="h-px flex-1 bg-slate-200 dark:bg-slate-800" /></div>
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" disabled={Boolean(socialLoading)} onClick={() => void handleSocialSignIn('google')} className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800">
+            <div className="grid grid-cols-1 gap-2">
+              <button type="button" disabled={Boolean(socialLoading)} onClick={() => void handleGoogleSignIn()} className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800">
                 <span className="mr-2 font-black text-blue-500">G</span>{socialLoading === 'google' ? (lang === 'si' ? 'සම්බන්ධ වෙමින්…' : 'Connecting…') : 'Google'}
-              </button>
-              <button type="button" disabled={Boolean(socialLoading)} onClick={() => void handleSocialSignIn('facebook')} className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800">
-                <span className="mr-2 font-black text-blue-700">f</span>{socialLoading === 'facebook' ? (lang === 'si' ? 'සම්බන්ධ වෙමින්…' : 'Connecting…') : 'Facebook'}
               </button>
             </div>
           </div>
