@@ -44,10 +44,11 @@ import { getCurrencyForCountry, getCurrencyName, getSupportedCurrencies, setCurr
 import { nextMonthlySalaryDate } from '../utils/recurringDates.ts';
 import { isAppleMobileDevice } from '../utils/device.ts';
 import { isValidInternationalPhone, normalizeInternationalPhone, PHONE_COUNTRIES } from '../utils/phoneCountries.ts';
-import { createEmailPasswordUser, sendFirebasePasswordResetEmail, signInEmailPasswordUser, googleSignIn } from '../lib/firebase.ts';
+import { createEmailPasswordUser, sendFirebasePasswordResetEmail, signInEmailPasswordUser, googleSignIn, beginGoogleSignInFlow, finishGoogleSignInFlow } from '../lib/firebase.ts';
 import {
   saveUserToFirestore,
   saveWalletDataToFirestore,
+  fetchCloudUserData,
 } from '../services/firestoreSync.ts';
 
 interface AuthScreenProps {
@@ -93,9 +94,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   // Onboarding Budget Modal after Sign Up
   const [pendingSignupUser, setPendingSignupUser] = useState<{
     user: UserAccount;
-    password: string;
+    password?: string;
     formattedBirthDate: string;
+    authProvider?: 'password' | 'google';
+    idToken?: string;
+    accessToken?: string | null;
   } | null>(null);
+  const [pendingGoogleProfile, setPendingGoogleProfile] = useState<{ user: UserAccount; accessToken: string | null; idToken: string } | null>(null);
+  const [googleProfileName, setGoogleProfileName] = useState('');
+  const [googleBirthDate, setGoogleBirthDate] = useState('');
+  const [googlePhoneNumber, setGooglePhoneNumber] = useState('');
+  const [googleProfileError, setGoogleProfileError] = useState('');
   const [onboardingBudgetStr, setOnboardingBudgetStr] = useState('');
   const [onboardingCurrency, setOnboardingCurrency] = useState('LKR');
   const [salarySetupChoice, setSalarySetupChoice] = useState<'yes' | 'no'>('no');
@@ -129,6 +138,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     setErrorMsg('');
     setSuccessMsg('');
     setSocialLoading('google');
+    beginGoogleSignInFlow();
+    let waitingForSetup = false;
     try {
       const result = await googleSignIn();
       if (!result) throw new Error('Social sign-in was cancelled.');
@@ -150,22 +161,41 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         authProvider: 'google',
         ...(socialUser.photoURL ? { photoDataUrl: socialUser.photoURL } : {}),
       };
+      const cloudData = await fetchCloudUserData(socialUser.uid).catch(() => null);
+      const savedProfile = cloudData?.profile;
+      const mergedProfile = { ...profile, ...(savedProfile || {}), id: socialUser.uid, email: emailAddress, authProvider: 'google' as const };
+      // A brand-new Firebase Google account must complete the same profile and
+      // preferences setup even if this browser has an older local profile.
+      const needsGoogleSignupSetup = result.isNewUser
+        || !savedProfile
+        || !mergedProfile.birthDate
+        || !mergedProfile.phoneNumber;
+      if (needsGoogleSignupSetup) {
+        waitingForSetup = true;
+        setPendingGoogleProfile({ user: mergedProfile, accessToken, idToken: await socialUser.getIdToken() });
+        setGoogleProfileName(mergedProfile.name || socialUser.displayName || '');
+        setGoogleBirthDate('');
+        setGooglePhoneNumber('');
+        setGoogleProfileError('');
+        return;
+      }
 
-      if (result.isNewUser) {
+      if (!savedProfile) {
         const existingAccounts = getUserAccounts(socialUser.uid);
         const initialAccounts = existingAccounts.length ? existingAccounts : getEmptyDefaultAccounts(socialUser.uid);
         if (!existingAccounts.length) saveUserAccounts(socialUser.uid, initialAccounts);
-        await saveUserToFirestore(profile, {
+        await saveUserToFirestore(mergedProfile, {
           accounts: initialAccounts,
           goals: getUserGoals(result.user.uid),
           recurringRules: getUserRecurringRules(result.user.uid),
         });
       }
 
-      saveStoredUsers(users.filter((entry) => entry.user.email.trim().toLowerCase() !== emailAddress).concat({ user: profile }));
-      setActiveUser(profile);
+      saveStoredUsers(users.filter((entry) => entry.user.email.trim().toLowerCase() !== emailAddress).concat({ user: mergedProfile }));
+      setActiveUser(mergedProfile);
       setSuccessMsg(lang === 'si' ? 'සාර්ථකව පිවිසුණා. ඔබේ දත්ත sync කරමින් පවතී.' : 'Signed in. Syncing your data.');
-      onLoginSuccess(profile, accessToken);
+      finishGoogleSignInFlow();
+      onLoginSuccess(mergedProfile, accessToken);
     } catch (error: any) {
       console.error('Google sign-in failed:', error);
       if (error?.message === 'email-required') {
@@ -185,8 +215,28 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         setErrorMsg(lang === 'si' ? `Google ගිණුමෙන් පිවිසිය නොහැකි විය. Firebase provider/domain සැකසුම් පරීක්ෂා කරන්න${code}.` : `Could not sign in with Google. Check Firebase provider/domain settings${code}.`);
       }
     } finally {
+      if (!waitingForSetup) finishGoogleSignInFlow();
       setSocialLoading(null);
     }
+  };
+
+  const continueGoogleProfileSetup = () => {
+    if (!pendingGoogleProfile) return;
+    const cleanName = googleProfileName.trim();
+    const dial = PHONE_COUNTRIES.find((country) => country.iso === phoneCountryIso)?.dialCode || '+94';
+    const cleanPhone = normalizeInternationalPhone(dial, googlePhoneNumber);
+    if (!cleanName || !googleBirthDate || !isValidInternationalPhone(cleanPhone)) {
+      setGoogleProfileError(lang === 'si' ? 'සම්පූර්ණ නම, උපන්දිනය සහ වලංගු දුරකථන අංකයක් ඇතුළත් කරන්න.' : 'Enter your full name, date of birth, and a valid phone number.');
+      return;
+    }
+    const formattedBirthDate = formatBirthDate(googleBirthDate);
+    const updatedUser = { ...pendingGoogleProfile.user, name: cleanName, birthDate: formattedBirthDate, phoneNumber: cleanPhone, authProvider: 'google' as const };
+    setName(cleanName);
+    setPendingSignupUser({ user: updatedUser, formattedBirthDate, authProvider: 'google', idToken: pendingGoogleProfile.idToken, accessToken: pendingGoogleProfile.accessToken });
+    setPendingGoogleProfile(null);
+    setOnboardingCurrency(getCurrencyForCountry(phoneCountryIso) || 'LKR');
+    setOnboardingBudgetStr('');
+    setSalarySetupChoice('no');
   };
 
   // Format YYYY-MM-DD to DD/MM/YYYY {දිනය/මාසය/අවුරුද්ද}
@@ -401,48 +451,46 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     if (!pendingSignupUser || isCompletingSignup) return;
     setIsCompletingSignup(true);
 
-    const { user, password: signupPassword, formattedBirthDate } = pendingSignupUser;
+    const { user, password: signupPassword, formattedBirthDate, authProvider, idToken: googleIdToken, accessToken: googleAccessToken } = pendingSignupUser;
     let finalUser: UserAccount;
     let signupIdToken = '';
     try {
-      const firebaseUser = await createEmailPasswordUser(user.email, signupPassword, user.name);
-      signupIdToken = await firebaseUser.getIdToken().catch((error) => {
+      const firebaseUser = authProvider === 'google' ? null : await createEmailPasswordUser(user.email, signupPassword || '', user.name);
+      signupIdToken = googleIdToken || await firebaseUser!.getIdToken().catch((error) => {
         console.warn('Could not get a Firebase token for the signup notification:', error);
         return '';
       });
-      finalUser = { ...user, id: firebaseUser.uid, monthlyBudgetLimit: budgetLimit, language: lang, currency: onboardingCurrency, authProvider: 'firebase-password' };
+      finalUser = { ...user, id: firebaseUser?.uid || user.id, monthlyBudgetLimit: budgetLimit, language: lang, currency: onboardingCurrency, authProvider: authProvider === 'google' ? 'google' : 'firebase-password' };
       setCurrency(onboardingCurrency);
       const localMatch = getStoredUsers().find((entry) => entry.user.email.trim().toLowerCase() === user.email);
-      if (localMatch && localMatch.user.id !== firebaseUser.uid) {
+      if (firebaseUser && localMatch && localMatch.user.id !== firebaseUser.uid) {
         // Keep this device's existing balances and transactions when the same
         // email registers again after the Firebase project was corrected.
         migrateLocalUserId(localMatch.user.id, firebaseUser.uid);
       }
 
       // Start new accounts at zero so a scheduled salary is added to a real zero balance.
-      const defaultAccounts = getEmptyDefaultAccounts(firebaseUser.uid);
-      saveUserAccounts(firebaseUser.uid, defaultAccounts);
+      const defaultAccounts = authProvider === 'google' && getUserAccounts(finalUser.id).length ? getUserAccounts(finalUser.id) : getEmptyDefaultAccounts(finalUser.id);
+      if (!getUserAccounts(finalUser.id).length) saveUserAccounts(finalUser.id, defaultAccounts);
 
       const salaryRules: RecurringRule[] = salary ? [{
-        id: `salary-${firebaseUser.uid}`,
-        userId: firebaseUser.uid,
+        id: `salary-${finalUser.id}`,
+        userId: finalUser.id,
         type: 'income',
         amount: salary.amount,
         category: 'salary',
         description: lang === 'si' ? 'මාසික වැටුප' : 'Monthly salary',
         paymentMethod: salary.accountType === 'cash' ? 'cash' : 'online',
-        accountId: `acc-${salary.accountType}-${firebaseUser.uid}`,
+        accountId: `acc-${salary.accountType}-${finalUser.id}`,
         frequency: 'monthly',
         dayOfMonth: salary.day,
         nextDueDate: nextMonthlySalaryDate(getSriLankaDate(), salary.day),
         active: true,
       }] : [];
-      saveUserRecurringRules(firebaseUser.uid, salaryRules);
+      saveUserRecurringRules(finalUser.id, salaryRules);
 
       // Save user profile AND initial accounts to Firestore
-      void saveUserToFirestore(finalUser, { accounts: defaultAccounts, goals: [], recurringRules: salaryRules }).catch((error) =>
-        console.warn('Profile sync to Firestore failed after account creation:', error)
-      );
+      await saveUserToFirestore(finalUser, { accounts: defaultAccounts, goals: getUserGoals(finalUser.id), recurringRules: salaryRules.length ? salaryRules : getUserRecurringRules(finalUser.id) });
     } catch (error: any) {
       console.error('Firebase account creation failed:', error);
       setErrorMsg(error?.code === 'auth/email-already-in-use'
@@ -460,7 +508,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     setActiveUser(finalUser);
 
     // Dispatch directly to Hansa's private Google Sheet (hansamihiranga941@gmail.com)
-    void sendSignupToAdminSheet({
+    await sendSignupToAdminSheet({
       idToken: signupIdToken,
       name: finalUser.name,
       birthDate: formattedBirthDate,
@@ -468,7 +516,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       phoneNumber: finalUser.phoneNumber,
       registeredDate: finalUser.registeredAt,
       monthlyBudgetLimit: budgetLimit,
-      authProvider: 'password',
+      authProvider: authProvider === 'google' ? 'google' : 'password',
     }).catch((error) => console.warn('Google Sheet signup delivery failed:', error));
 
     setPendingSignupUser(null);
@@ -478,9 +526,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         : 'Registration successful! Entering dashboard...'
     );
     setIsCompletingSignup(false);
+    if (authProvider === 'google') finishGoogleSignInFlow();
 
     setTimeout(() => {
-      onLoginSuccess(finalUser);
+      onLoginSuccess(finalUser, authProvider === 'google' ? googleAccessToken : null);
     }, 500);
   };
 
@@ -870,6 +919,19 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       </div>
       </div>
       </div>
+
+      {pendingGoogleProfile && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="google-profile-title">
+          <div className="w-full max-w-md space-y-4 rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-slate-900 dark:text-white">
+            <div className="flex items-center gap-3"><div className="grid h-11 w-11 place-items-center rounded-2xl bg-indigo-500/10 text-indigo-500"><User size={22} /></div><div><h2 id="google-profile-title" className="font-bold">{lang === 'si' ? 'ඔබේ ලියාපදිංචිය සම්පූර්ණ කරන්න' : 'Complete your registration'}</h2><p className="text-xs text-slate-500">{lang === 'si' ? 'Google ගිණුමෙන් පසු අවශ්‍ය විස්තර ඇතුළත් කරන්න.' : 'Add the details needed after Google sign-in.'}</p></div></div>
+            <label className="block text-xs font-semibold">{t.fullName}<input autoComplete="name" value={googleProfileName} onChange={(e) => setGoogleProfileName(e.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm dark:border-slate-700 dark:bg-slate-950" /></label>
+            <label className="block text-xs font-semibold">{t.birthDate}<input type="date" value={googleBirthDate} onChange={(e) => setGoogleBirthDate(e.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm dark:border-slate-700 dark:bg-slate-950" /></label>
+            <label className="block text-xs font-semibold">{t.phoneNumber}<div className="mt-1.5 flex gap-2"><select aria-label={lang === 'si' ? 'රටේ කේතය' : 'Country calling code'} value={phoneCountryIso} onChange={(e) => setPhoneCountryIso(e.target.value)} className="max-w-[45%] rounded-xl border border-slate-200 bg-slate-50 px-2 text-xs dark:border-slate-700 dark:bg-slate-950">{PHONE_COUNTRIES.map((country) => <option key={country.iso} value={country.iso}>{country.flag} {country.name} ({country.dialCode})</option>)}</select><input type="tel" autoComplete="tel-national" inputMode="tel" value={googlePhoneNumber} onChange={(e) => setGooglePhoneNumber(e.target.value)} className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm dark:border-slate-700 dark:bg-slate-950" /></div></label>
+            {googleProfileError && <p role="alert" className="text-xs text-rose-600">{googleProfileError}</p>}
+            <button type="button" onClick={continueGoogleProfileSetup} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-sm font-bold text-white">{lang === 'si' ? 'ඊළඟට' : 'Continue'}<ArrowRight size={16} /></button>
+          </div>
+        </div>
+      )}
 
       {/* ONBOARDING BUDGET LIMIT MODAL (Asked right after Sign Up) */}
       {pendingSignupUser && (

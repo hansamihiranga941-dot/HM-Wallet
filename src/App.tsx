@@ -271,23 +271,21 @@ export default function App() {
       if (fbUser) {
         if (!fbUser.providerData.some((provider) => provider.providerId === 'google.com')) return;
         if (token) setCachedAccessToken(token);
-        setUser((prev) => {
-          if (!prev || prev.authProvider === 'google' || prev.id === fbUser.uid) {
-            const updated: UserAccount = {
-              id: fbUser.uid,
-              name: fbUser.displayName || prev?.name || 'Google User',
-              email: fbUser.email || prev?.email || '',
-              registeredAt: prev?.registeredAt || new Date().toISOString(),
-              monthlyBudgetLimit: prev?.monthlyBudgetLimit ?? 0,
-              googleSheetId: prev?.googleSheetId,
-              googleSheetUrl: prev?.googleSheetUrl,
-              authProvider: 'google',
-            };
-            setActiveUser(updated);
-            return updated;
-          }
-          return prev;
-        });
+        void fetchCloudUserData(fbUser.uid).then(({ profile }) => {
+          // Do not bypass the required name, DOB, and phone completion after a
+          // first Google login or an interrupted registration.
+          if (!profile?.birthDate || !profile.phoneNumber) return;
+          const updated: UserAccount = {
+            ...profile,
+            id: fbUser.uid,
+            name: profile.name || fbUser.displayName || 'Google User',
+            email: fbUser.email || profile.email || '',
+            registeredAt: profile.registeredAt || fbUser.metadata.creationTime || new Date().toISOString(),
+            authProvider: 'google',
+          };
+          setActiveUser(updated);
+          setUser((prev) => !prev || prev.authProvider === 'google' || prev.id === fbUser.uid ? updated : prev);
+        }).catch((error) => console.warn('Could not restore the Google account profile:', error));
       }
     });
 

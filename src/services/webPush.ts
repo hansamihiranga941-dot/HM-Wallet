@@ -12,10 +12,13 @@ async function hashToken(token: string): Promise<string> {
 export type WebPushSetupResult = 'enabled' | 'unsupported' | 'missing-vapid-key' | 'permission-denied' | 'token-unavailable';
 
 export async function enableWebPushForUser(userId: string): Promise<WebPushSetupResult> {
-  if (!('Notification' in window) || !('serviceWorker' in navigator) || !(await isSupported())) return 'unsupported';
+  if (!('Notification' in window) || !('serviceWorker' in navigator)) return 'unsupported';
 
+  // Request permission before any awaited setup work so browsers receive the
+  // request directly from the user's button gesture.
   const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
   if (permission !== 'granted') return 'permission-denied';
+  if (!(await isSupported())) return 'unsupported';
   // A browser notification can still be permission-tested without FCM. A VAPID
   // key is needed only to register a token for server-sent, background pushes.
   if (!VAPID_KEY) return 'missing-vapid-key';

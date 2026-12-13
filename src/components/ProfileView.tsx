@@ -60,6 +60,13 @@ interface ProfileViewProps {
   onToggleLang: () => void;
 }
 
+function isInstalledWebApp(): boolean {
+  return typeof window !== 'undefined' && (
+    window.matchMedia('(display-mode: standalone)').matches
+    || (navigator as Navigator & { standalone?: boolean }).standalone === true
+  );
+}
+
 export const ProfileView: React.FC<ProfileViewProps> = ({
   user,
   transactions,
@@ -82,6 +89,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [incomeLimitSaved, setIncomeLimitSaved] = useState(false);
   const [webPushEnabled, setWebPushEnabled] = useState(false);
   const [webPushBusy, setWebPushBusy] = useState(false);
+  const [webAppInstalled, setWebAppInstalled] = useState(isInstalledWebApp);
   const [webBiometricConfigured, setWebBiometricConfigured] = useState(() => hasWebBiometricCredential(user.id));
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -90,6 +98,18 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   useEffect(() => {
     setWebBiometricConfigured(hasWebBiometricCredential(user.id));
   }, [user.id]);
+
+  useEffect(() => {
+    const refreshInstalledState = () => setWebAppInstalled(isInstalledWebApp());
+    window.addEventListener('appinstalled', refreshInstalledState);
+    window.addEventListener('focus', refreshInstalledState);
+    document.addEventListener('visibilitychange', refreshInstalledState);
+    return () => {
+      window.removeEventListener('appinstalled', refreshInstalledState);
+      window.removeEventListener('focus', refreshInstalledState);
+      document.removeEventListener('visibilitychange', refreshInstalledState);
+    };
+  }, []);
 
   const handleToggleWebBiometric = async () => {
     if (webBiometricConfigured) {
@@ -115,6 +135,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   };
 
   const handleWebPushSetup = async () => {
+    if (!webAppInstalled) {
+      onShowToast(lang === 'si' ? 'පළමුව browser menu එකෙන් HM Wallet “Install app” / “Add to Home Screen” කරන්න. පසුව install කළ app එකෙන් මෙය ඔබන්න.' : 'First install HM Wallet from the browser menu (“Install app” / “Add to Home Screen”), then open the installed app and enable notifications here.', 'info');
+      return;
+    }
     setWebPushBusy(true);
     try {
       const result = await enableWebPushForUser(user.id);
@@ -226,6 +250,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   const handleToggleReminder = async (enabled: boolean) => {
     if (enabled) {
+      if (!Capacitor.isNativePlatform() && !webAppInstalled) {
+        onShowToast(lang === 'si' ? 'දිනපතා browser මතක් කිරීම සඳහා පළමුව HM Wallet Web App එක Install කර එය තුළින් අවසර දෙන්න.' : 'Install HM Wallet as a web app first, then enable reminders from the installed app.', 'info');
+        return;
+      }
       const perm = await requestNotificationPermission();
       if (perm === 'denied') {
         onShowToast(
@@ -567,6 +595,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           {/* Toggle Switch */}
           <button
             type="button"
+            aria-label={lang === 'si' ? 'දිනපතා මතක් කිරීම සක්‍රිය/අක්‍රිය කරන්න' : 'Enable or disable daily reminder'}
             onClick={() => handleToggleReminder(!reminderConfig.enabled)}
             className={`w-12 h-6 flex items-center rounded-full p-1 transition-colors ${
               reminderConfig.enabled ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'
@@ -734,12 +763,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="rounded-2xl bg-cyan-500/10 p-3 text-cyan-500"><Bell size={18} /></div>
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">{lang === 'si' ? 'Web Push Notifications' : 'Web Push Notifications'}</h3>
-              <p className="mt-1 max-w-xl text-xs leading-5 text-slate-500 dark:text-slate-400">{lang === 'si' ? 'මෙම browser එකේ දැනුම්දීම් අවසරය සකසා පරීක්ෂා කරන්න. පිටුව වසා තිබියදී දැනුම්දීමක් යැවීමට Firebase Messaging server එකක්ද අවශ්‍යයි.' : 'Enable and test notifications for this browser. Sending pushes while the app is closed also needs a Firebase Messaging sender.'}</p>
+              <p className="mt-1 max-w-xl text-xs leading-5 text-slate-500 dark:text-slate-400">{!webAppInstalled ? (lang === 'si' ? 'පළමුව HM Wallet Web App එක Install කර, එය විවෘත කර මෙතැනින් browser notification අවසරය දෙන්න.' : 'Install HM Wallet as a web app first. Then open it and grant browser notification permission here.') : (lang === 'si' ? 'Install කළ Web App එකේ අවසරය ලබාගෙන notification එකක් පරීක්ෂා කරන්න. App එක වසා තිබියදී දිනපතා push යැවීමට Firebase server sender එකක්ද අවශ්‍යයි.' : 'Grant permission and test notifications in the installed web app. Daily pushes while it is closed also need a Firebase server sender.')}</p>
             </div>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
             <button type="button" disabled={webPushBusy} onClick={() => void (webPushEnabled ? handleWebPushDisable() : handleWebPushSetup())} className={`min-h-10 rounded-xl px-3 text-xs font-bold disabled:opacity-60 ${webPushEnabled ? 'border border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-200' : 'bg-cyan-600 text-white hover:bg-cyan-500'}`}>
-              {webPushBusy ? (lang === 'si' ? 'සකසමින්…' : 'Working…') : webPushEnabled ? (lang === 'si' ? 'අක්‍රිය කරන්න' : 'Disable') : (lang === 'si' ? 'සක්‍රිය කරන්න' : 'Enable')}
+              {webPushBusy ? (lang === 'si' ? 'සකසමින්…' : 'Working…') : webPushEnabled ? (lang === 'si' ? 'අක්‍රිය කරන්න' : 'Disable') : !webAppInstalled ? (lang === 'si' ? 'Install කිරීමෙන් පසු අවසර දෙන්න' : 'Install first') : (lang === 'si' ? 'අවසර දෙන්න' : 'Allow notifications')}
             </button>
             {webPushEnabled && <button type="button" disabled={webPushBusy} onClick={() => void showWebPushTest(lang).then(() => onShowToast(lang === 'si' ? 'පරීක්ෂණ notification එක යැව්වා.' : 'Test notification sent.', 'success')).catch(() => onShowToast(lang === 'si' ? 'Browser notification permission නැත.' : 'Browser notification permission is unavailable.', 'warning'))} className="min-h-10 rounded-xl border border-cyan-300/30 px-3 text-xs font-bold text-cyan-700 dark:text-cyan-200">{lang === 'si' ? 'පරීක්ෂා කරන්න' : 'Send test'}</button>}
           </div>

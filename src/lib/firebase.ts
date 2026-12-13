@@ -136,6 +136,10 @@ export const setPasswordForCurrentEmailLinkUser = async (email: string, password
 // In-memory access token cache (NEVER stored in localStorage or sessionStorage)
 let cachedAccessToken: string | null = null;
 let isSigningIn = false;
+let isGoogleSignInFlowActive = false;
+
+export const beginGoogleSignInFlow = () => { isGoogleSignInFlowActive = true; };
+export const finishGoogleSignInFlow = () => { isGoogleSignInFlowActive = false; };
 
 export const initAuth = (
   onAuthSuccess?: (user: User, token: string | null) => void,
@@ -143,6 +147,7 @@ export const initAuth = (
 ) => {
   return onAuthStateChanged(auth, async (user: User | null) => {
     if (user) {
+      if (isGoogleSignInFlowActive) return;
       if (onAuthSuccess) onAuthSuccess(user, cachedAccessToken);
     } else {
       cachedAccessToken = null;

@@ -49,9 +49,11 @@ function doPost(e) {
           '',
           'Name: ' + safeCell_(data.name, 100),
           'Email: ' + email,
+          'Date of birth: ' + safeCell_(data.birthDate, 16),
+          'Phone: ' + safeCell_(data.phoneNumber, 24),
+          'Sign-in method: ' + (String(data.authProvider || '').toLowerCase() === 'google' ? 'Google' : 'Email and password'),
           'Registered: ' + timestamp + ' (Sri Lanka time)',
           '',
-          'Private signup details are in the HM Wallet registrations sheet.',
           'Passwords are never collected or included in notifications.',
         ].join('\n'),
       });
