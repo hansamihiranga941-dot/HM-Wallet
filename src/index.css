@@ -20,6 +20,8 @@
     min-height: 100dvh;
     overflow-x: hidden;
     padding-top: env(safe-area-inset-top);
+    /* Prevent accidental double-tap zoom while preserving pinch/keyboard zoom for accessibility. */
+    touch-action: manipulation;
   }
 
   .dark {
