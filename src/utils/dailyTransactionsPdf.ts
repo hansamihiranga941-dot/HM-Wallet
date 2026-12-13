@@ -1,5 +1,6 @@
 import type { Account, Transaction } from '../types/finance.ts';
 import { CATEGORIES } from './categories.ts';
+import { loadPdfBrandLogo } from './pdfBrand.ts';
 
 const PAGE_WIDTH = 1240;
 const PAGE_HEIGHT = 1754;
@@ -45,6 +46,7 @@ function renderPage(
   pageNumber: number,
   pageCount: number,
   reportTitle: string,
+  logo: HTMLImageElement | null,
 ): Uint8Array {
   const canvas = document.createElement('canvas');
   canvas.width = PAGE_WIDTH;
@@ -62,8 +64,9 @@ function renderPage(
 
   context.textAlign = 'left';
   context.fillStyle = '#c4b5fd';
+  if (logo) context.drawImage(logo, 74, 38, 96, 96);
   context.font = '700 28px "Plus Jakarta Sans", "Noto Sans Sinhala", Arial, sans-serif';
-  context.fillText('HM WALLET', 76, 78);
+  context.fillText('HM WALLET', 190, 78);
   context.fillStyle = '#ffffff';
   context.font = '800 48px "Plus Jakarta Sans", "Noto Sans Sinhala", Arial, sans-serif';
   context.fillText(reportTitle, 76, 156, 1080);
@@ -155,6 +158,7 @@ async function renderReceiptPage(
   lang: 'si' | 'en',
   pageNumber: number,
   pageCount: number,
+  logo: HTMLImageElement | null,
 ): Promise<Uint8Array | null> {
   if (!transaction.receiptUrl?.startsWith('data:image/')) return null;
   const image = new Image();
@@ -173,9 +177,10 @@ async function renderReceiptPage(
   context.fillRect(0, 0, PAGE_WIDTH, PAGE_HEIGHT);
   context.fillStyle = '#312e81';
   context.fillRect(0, 0, PAGE_WIDTH, 230);
+  if (logo) context.drawImage(logo, 74, 36, 96, 96);
   context.fillStyle = '#c4b5fd';
   context.font = '700 28px "Plus Jakarta Sans", Arial, sans-serif';
-  context.fillText('HM WALLET', 76, 72);
+  context.fillText('HM WALLET', 190, 72);
   context.fillStyle = '#fff';
   context.font = '800 42px "Plus Jakarta Sans", Arial, sans-serif';
   context.fillText(lang === 'si' ? 'ගනුදෙනු රිසිට්පත' : 'Transaction receipt', 76, 142, 1080);
@@ -254,6 +259,7 @@ export async function createDailyTransactionsPdf(
 ): Promise<Blob> {
   if (!transactions.length) throw new Error('No transactions to export for today.');
   if (document.fonts?.ready) await document.fonts.ready;
+  const logo = await loadPdfBrandLogo();
 
   const sorted = [...transactions].sort((a, b) => (a.time || '').localeCompare(b.time || '') || a.createdAt - b.createdAt);
   const transactionPageCount = Math.ceil(sorted.length / ROWS_PER_PAGE);
@@ -272,9 +278,10 @@ export async function createDailyTransactionsPdf(
     index + 1,
     pageCount,
     reportTitle || (lang === 'si' ? 'දෛනික ගනුදෙනු වාර්තාව' : 'Daily Transactions Report'),
+    logo,
   ));
   for (let index = 0; index < receiptTransactions.length; index += 1) {
-    const receiptPage = await renderReceiptPage(receiptTransactions[index], userName, currency, locale, lang, transactionPageCount + index + 1, pageCount);
+    const receiptPage = await renderReceiptPage(receiptTransactions[index], userName, currency, locale, lang, transactionPageCount + index + 1, pageCount, logo);
     if (receiptPage) images.push(receiptPage);
   }
   return pdfBlobFromJpegs(images);

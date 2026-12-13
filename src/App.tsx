@@ -45,14 +45,14 @@ import { GuidedTour } from './components/GuidedTour.tsx';
 import { PwaInstallPrompt } from './components/PwaInstallPrompt.tsx';
 import { Language, getLanguage, normalizeLanguage, setLanguage, translations } from './utils/i18n.ts';
 import { getCurrency, setCurrency } from './utils/currency.ts';
-import { syncDailyReminderNotification } from './utils/notifications.ts';
+import { checkAndTriggerEveningReminder, syncDailyReminderNotification } from './utils/notifications.ts';
 import {
   initAuth,
   firebaseLogout,
   getCachedAccessToken,
   setCachedAccessToken,
   googleSignIn,
-  signInEmailPasswordUser,
+  reauthenticateCurrentUser,
 } from './lib/firebase.ts';
 import {
   saveUserToFirestore,
@@ -129,11 +129,10 @@ export default function App() {
     if (user?.currency) setCurrency(user.currency);
   }, [user?.id, user?.language, user?.currency]);
 
-  // Optional Android-only password gate: lock at launch and whenever the app returns from background.
+  // Optional app lock: cover the screen on launch and whenever the app returns from background.
   useEffect(() => {
-    if (Capacitor.getPlatform() === 'android' && user?.appLockEnabled) setIsAppLocked(true);
-    else setIsAppLocked(false);
-  }, [user?.id]);
+    setIsAppLocked(Boolean(user?.appLockEnabled));
+  }, [user?.id, user?.appLockEnabled]);
 
   useEffect(() => {
     if (!isAppLocked || Capacitor.getPlatform() !== 'android' || !user?.appBiometricsEnabled) return;
@@ -168,7 +167,7 @@ export default function App() {
   }, [isAppLocked, user?.id, user?.appBiometricsEnabled, lang]);
 
   useEffect(() => {
-    if (Capacitor.getPlatform() !== 'android' || !user?.appLockEnabled) return;
+    if (!user?.appLockEnabled) return;
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
         setLockPassword('');
@@ -186,22 +185,42 @@ export default function App() {
     setIsUnlocking(true);
     setLockError('');
     try {
-      await signInEmailPasswordUser(user.email, lockPassword);
+      const passwordProviders = user.authProvider === 'firebase-password' || user.authProvider === 'password';
+      await reauthenticateCurrentUser(passwordProviders ? lockPassword : undefined);
       setLockPassword('');
       setIsAppLocked(false);
     } catch {
-      setLockError(lang === 'si' ? 'මුරපදය වැරදියි. නැවත උත්සාහ කරන්න.' : 'Incorrect password. Try again.');
+      const passwordAccount = user.authProvider === 'firebase-password' || user.authProvider === 'password';
+      setLockError(lang === 'si' ? (passwordAccount ? 'මුරපදය වැරදියි. නැවත උත්සාහ කරන්න.' : 'ගිණුම නැවත තහවුරු කළ නොහැකි විය. නැවත උත්සාහ කරන්න.') : (passwordAccount ? 'Incorrect password. Try again.' : 'Could not verify the account. Please try again.'));
     } finally {
       setIsUnlocking(false);
     }
   };
 
-  // Android reminders use native scheduled notifications; web does not show reminders.
+  // Native reminders are OS-scheduled; web reminders run while the app is open.
   useEffect(() => {
     void syncDailyReminderNotification(lang).catch((error) =>
       console.warn('Could not restore the Android evening reminder:', error)
     );
   }, [lang, user?.timeZone]);
+
+  useEffect(() => {
+    if (!user || Capacitor.isNativePlatform()) return;
+    const checkReminder = () => {
+      if (document.visibilityState !== 'visible') return;
+      const result = checkAndTriggerEveningReminder(lang);
+      if (result.shouldShowInAppBanner) {
+        showToast(lang === 'si' ? 'අද ආදායම් සහ වියදම් සටහන් කරන්න.' : 'Remember to record today’s income and expenses.', 'info');
+      }
+    };
+    checkReminder();
+    const timer = window.setInterval(checkReminder, 30_000);
+    document.addEventListener('visibilitychange', checkReminder);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', checkReminder);
+    };
+  }, [user?.id, lang]);
 
   // Refresh recurring schedules after local midnight or when returning to the app.
   useEffect(() => {
@@ -799,7 +818,7 @@ export default function App() {
           <form onSubmit={handleUnlockApp} className="hm-lock-card w-full max-w-sm space-y-4 rounded-[2rem] border border-indigo-300/20 p-6 text-white">
             <div className="hm-lock-stage mx-auto grid h-28 w-28 place-items-center [perspective:700px]"><div className="hm-lock-logo h-24 w-24 rounded-[1.6rem] border border-white/20 p-1"><img src="/hm-wallet-logo.jpg" alt="HM Wallet" className="h-full w-full rounded-[1.4rem] object-cover" /></div></div>
             <div className="text-center"><h2 className="text-xl font-extrabold tracking-tight">{lang === 'si' ? 'HM Wallet අගුළු හැරීම' : 'Unlock HM Wallet'}</h2><p className="mt-1 text-xs text-slate-400">{user.email}</p><p className="mt-2 text-[11px] text-indigo-200/80">{lang === 'si' ? 'ඔබේ මුදල් තොරතුරු ආරක්ෂිතයි' : 'Your finances, protected'}</p></div>
-            <label className="block text-xs font-semibold text-slate-300">{lang === 'si' ? 'මුරපදය' : 'Password'}<input autoComplete="current-password" type="password" required value={lockPassword} onChange={(e) => setLockPassword(e.target.value)} className="mt-1.5 min-h-12 w-full rounded-xl border border-slate-700 bg-slate-950 px-4 text-sm text-white outline-none focus:ring-2 focus:ring-indigo-500" /></label>
+            {(user.authProvider === 'firebase-password' || user.authProvider === 'password') ? <label className="block text-xs font-semibold text-slate-300">{lang === 'si' ? 'මුරපදය' : 'Password'}<input autoComplete="current-password" type="password" required value={lockPassword} onChange={(e) => setLockPassword(e.target.value)} className="mt-1.5 min-h-12 w-full rounded-xl border border-slate-700 bg-slate-950 px-4 text-sm text-white outline-none focus:ring-2 focus:ring-indigo-500" /></label> : <p className="text-center text-xs text-slate-400">{lang === 'si' ? 'ඔබගේ Google / Facebook ගිණුමෙන් නැවත තහවුරු කරන්න.' : `Verify again with ${user.authProvider === 'facebook' ? 'Facebook' : 'Google'}.`}</p>}
             {lockError && <p role="alert" className="text-xs text-rose-300">{lockError}</p>}
             {user.appBiometricsEnabled && <button type="button" onClick={async () => {
               setLockError('');

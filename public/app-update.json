@@ -1,7 +1,7 @@
 {
-  "versionCode": 21,
-  "versionName": "1.0.9",
-  "downloadUrl": "https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.9.apk",
-  "releaseNotesSi": "Firestore හි අනවශ්‍ය දත්ත fetch අඩු කළා. Google/Facebook පිවිසුම්, Web App install සහ Push සැකසුම්, Analytics, සහ app වේගය වැඩිදියුණු කළා.",
-  "releaseNotesEn": "Reduced duplicate Firestore reads. Added Google/Facebook sign-in, Web App installation and push setup, expanded analytics, and improved loading."
+  "versionCode": 22,
+  "versionName": "1.0.0",
+  "downloadUrl": "https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.0.apk",
+  "releaseNotesSi": "Google/Facebook login දෝෂ පෙන්වීම, PDF වාර්තා, Web lock, reminders සහ profile සැකසුම් වැඩිදියුණු කළා.",
+  "releaseNotesEn": "Improved social sign-in feedback, branded PDF reports, web app lock, reminders and profile settings."
 }

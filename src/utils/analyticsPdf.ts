@@ -1,6 +1,7 @@
 import type { CategoryBreakdown, MonthlySummary } from '../types/finance.ts';
 import type { MonthlyComparisonItem } from './finance.ts';
 import { pdfBlobFromJpegs } from './dailyTransactionsPdf.ts';
+import { loadPdfBrandLogo } from './pdfBrand.ts';
 
 const WIDTH = 1240;
 const HEIGHT = 1754;
@@ -21,6 +22,7 @@ export async function createAnalyticsPdf(
   lang: 'si' | 'en',
 ): Promise<Blob> {
   if (document.fonts?.ready) await document.fonts.ready;
+  const logo = await loadPdfBrandLogo();
   const canvas = document.createElement('canvas');
   canvas.width = WIDTH;
   canvas.height = HEIGHT;
@@ -34,9 +36,10 @@ export async function createAnalyticsPdf(
   header.addColorStop(1, '#5829b9');
   ctx.fillStyle = header;
   ctx.fillRect(0, 0, WIDTH, 260);
+  if (logo) ctx.drawImage(logo, 74, 34, 96, 96);
   ctx.fillStyle = '#c4b5fd';
   ctx.font = `700 26px ${FONT}`;
-  ctx.fillText('HM WALLET', 68, 62);
+  ctx.fillText('HM WALLET', 190, 62);
   ctx.fillStyle = '#fff';
   ctx.font = `800 46px ${FONT}`;
   ctx.fillText(lang === 'si' ? 'මුදල් විශ්ලේෂණ වාර්තාව' : 'Financial Analytics Report', 68, 132, 1080);

@@ -168,9 +168,9 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const currentCategories = type === 'expense' ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/65 backdrop-blur-xl animate-in fade-in duration-200">
       <div
-        className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
+        className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-slate-900/90 border border-white/10 shadow-[0_30px_100px_-25px_rgba(79,70,229,0.45)] backdrop-blur-2xl overflow-hidden max-h-[92vh] flex flex-col"
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"

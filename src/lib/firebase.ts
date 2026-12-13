@@ -11,6 +11,8 @@ import {
   signInWithEmailLink,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
   sendPasswordResetEmail,
   updateProfile,
   EmailAuthProvider,
@@ -100,6 +102,19 @@ export const createEmailPasswordUser = async (email: string, password: string, d
 
 export const signInEmailPasswordUser = (email: string, password: string) =>
   signInWithEmailAndPassword(auth, email, password);
+
+export const reauthenticateCurrentUser = async (password?: string) => {
+  const user = auth.currentUser;
+  if (!user) throw new Error('No signed-in account is available to unlock this session.');
+  const providers = user.providerData.map((provider) => provider.providerId);
+  if (providers.includes('password')) {
+    if (!password || !user.email) throw new Error('A password is required to unlock this account.');
+    return reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
+  }
+  if (providers.includes('google.com')) return reauthenticateWithPopup(user, new GoogleAuthProvider());
+  if (providers.includes('facebook.com')) return reauthenticateWithPopup(user, new FacebookAuthProvider());
+  throw new Error('This sign-in provider cannot reauthenticate in the current browser.');
+};
 
 export const sendFirebasePasswordResetEmail = (email: string) =>
   sendPasswordResetEmail(auth, email, {

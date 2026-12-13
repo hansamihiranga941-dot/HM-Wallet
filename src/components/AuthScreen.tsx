@@ -11,7 +11,6 @@ import {
   CheckCircle2,
   Globe,
   DollarSign,
-  Download,
   SkipForward,
 } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
@@ -177,10 +176,15 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         setErrorMsg(lang === 'si'
           ? `${provider === 'google' ? 'Google' : 'Facebook'} පිවිසුම Firebase Console හි සක්‍රිය කළ යුතුයි.`
           : `${provider === 'google' ? 'Google' : 'Facebook'} sign-in must be enabled in Firebase Console.`);
+      } else if (error?.code === 'auth/unauthorized-domain') {
+        setErrorMsg(lang === 'si' ? `මෙම වෙබ් ලිපිනය Firebase Authentication > Settings > Authorized domains තුළ එක් කරන්න: ${window.location.hostname}` : `Add ${window.location.hostname} under Firebase Authentication > Settings > Authorized domains.`);
+      } else if (error?.code === 'auth/popup-blocked' || error?.code === 'auth/web-storage-unsupported') {
+        setErrorMsg(lang === 'si' ? 'Browser popup හෝ sign-in storage අවහිර කර ඇත. Browser අවසර සකසා නැවත උත්සාහ කරන්න.' : 'The browser blocked the sign-in popup or OAuth storage. Allow it and try again.');
       } else if (error?.code === 'auth/account-exists-with-different-credential') {
         setErrorMsg(lang === 'si' ? 'මෙම Email එකට වෙනත් පිවිසුම් ක්‍රමයක් තිබේ. මුල් ක්‍රමය භාවිත කරන්න.' : 'This email already uses another sign-in method. Use the original method.');
       } else {
-        setErrorMsg(lang === 'si' ? 'සමාජ ගිණුමෙන් පිවිසිය නොහැකි විය. නැවත උත්සාහ කරන්න.' : 'Could not sign in with this provider. Please try again.');
+        const code = typeof error?.code === 'string' ? ` (${error.code})` : '';
+        setErrorMsg(lang === 'si' ? `සමාජ ගිණුමෙන් පිවිසිය නොහැකි විය. Firebase provider/domain සැකසුම් පරීක්ෂා කරන්න${code}.` : `Could not sign in with this provider. Check Firebase provider/domain settings${code}.`);
       }
     } finally {
       setSocialLoading(null);
@@ -550,30 +554,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             <p className="mt-1">{lang === 'si' ? 'Safari වලින් මෙම වෙබ් අඩවිය විවෘත කර Share බොත්තම තට්ටු කර “Add to Home Screen” තෝරන්න.' : 'Open this website in Safari, tap Share, then choose “Add to Home Screen”.'}</p>
           </div>
         )}
-        {!Capacitor.isNativePlatform() && !isAppleMobileDevice() && (
-          <div className="mb-5 space-y-2">
-            <a
-              href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.9.apk"
-              download
-              className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-sm shadow-lg shadow-indigo-500/25 transition-all flex items-center justify-center gap-2"
-            >
-              <Download className="w-4 h-4" />
-              <span>{lang === 'si' ? 'Android APK බාගන්න · 1.0.9' : 'Download Android APK · 1.0.9'}</span>
-            </a>
-            <div className="text-center text-[11px] text-slate-500 dark:text-slate-400">
-              {lang === 'si' ? 'Google Drive හරහාත් බාගත හැකියි:' : 'Also available on Google Drive:'}{' '}
-              <a
-                href="https://drive.google.com/uc?export=download&id=1fzTynn1T3qNJdHBoSnBM-xeWlUtY7nf3"
-                target="_blank"
-                rel="noreferrer"
-                className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
-              >
-                Google Drive
-              </a>
-            </div>
-          </div>
-        )}
-
         {/* 2 Tabs: Sign In | Sign Up */}
         <div className="grid grid-cols-2 gap-1.5 p-1 mb-5 bg-slate-100 dark:bg-slate-950 rounded-2xl">
           <button
@@ -785,6 +765,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   {PHONE_COUNTRIES.map((country) => <option key={country.iso} value={country.iso} className="bg-white text-slate-900 dark:bg-slate-900 dark:text-white">{country.flag} {country.name} ({country.dialCode})</option>)}
                   <option value="OTHER" className="bg-white text-slate-900 dark:bg-slate-900 dark:text-white">🌐 {lang === 'si' ? 'වෙනත් රටක්' : 'Other country'}</option>
                 </select>
+                <span aria-hidden="true" className="pointer-events-none absolute left-[2.55rem] top-1/2 -translate-y-1/2 text-sm">{PHONE_COUNTRIES.find((country) => country.iso === phoneCountryIso)?.flag || '🌐'}</span>
                 {phoneCountryIso === 'OTHER' && (
                   <input
                     type="text"

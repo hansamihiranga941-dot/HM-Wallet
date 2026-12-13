@@ -11,7 +11,6 @@ import {
   Tag,
   Paperclip,
   ArrowLeftRight,
-  Download,
   Printer,
   Building2,
   Smartphone,
@@ -20,7 +19,6 @@ import {
 import { Account, CategoryId, Transaction, TransactionType } from '../types/finance.ts';
 import { CATEGORIES } from '../utils/categories.ts';
 import { filterTransactions, formatRupees, groupTransactionsByDate } from '../utils/finance.ts';
-import { exportTransactionsToCsv } from '../utils/storage.ts';
 import { CategoryIcon } from './CategoryIcon.tsx';
 import { Language } from '../utils/i18n.ts';
 import { createDailyTransactionsPdf } from '../utils/dailyTransactionsPdf.ts';
@@ -88,17 +86,6 @@ export const TransactionList: React.FC<TransactionListProps> = ({
     }
   };
 
-  const handleDownloadCsv = async () => {
-    try {
-      const csv = exportTransactionsToCsv(filtered, userName);
-      await shareOrDownloadFile(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `transactions-${new Date().toISOString().slice(0, 10)}.csv`, 'HM Wallet transactions CSV', lang);
-      setExportError('');
-    } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') return;
-      setExportError(error instanceof Error ? error.message : (isEn ? 'Could not export transactions.' : 'ගනුදෙනු Export කළ නොහැකි විය.'));
-    }
-  };
-
   const handleExportPdf = async () => {
     if (!filtered.length || isExporting) {
       if (!filtered.length) setExportError(isEn ? 'There are no matching transactions to export.' : 'Export කිරීමට ගැළපෙන ගනුදෙනු නැත.');
@@ -145,9 +132,6 @@ export const TransactionList: React.FC<TransactionListProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5">
-            <button onClick={handleDownloadCsv} title={isEn ? 'Share or download CSV for Excel / Sheets' : 'Excel / Sheets සඳහා CSV Share / බාගන්න'} className="min-h-10 px-2.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-950 border border-slate-800 rounded-xl hover:bg-slate-800 transition-colors flex items-center gap-1.5 shrink-0">
-              <Download size={14} className="text-indigo-400" /><span>CSV</span>
-            </button>
             <button onClick={handleExportPdf} disabled={isExporting} title={isEn ? 'Export all matching transactions and receipts to PDF' : 'ගැළපෙන ගනුදෙනු හා රිසිට්පත් PDF කරන්න'} className="min-h-10 px-2.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-950 border border-slate-800 rounded-xl hover:bg-slate-800 transition-colors flex items-center gap-1.5 shrink-0 disabled:opacity-50">
               <Printer size={14} className="text-violet-400" /><span>{isExporting ? (isEn ? 'PDF…' : 'සකසමින්…') : 'PDF'}</span>
             </button>

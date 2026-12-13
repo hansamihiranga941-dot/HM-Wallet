@@ -16,6 +16,7 @@ import {
   Smartphone,
   Phone,
   Send,
+  ExternalLink,
 } from 'lucide-react';
 import { Account, Transaction, UserAccount } from '../types/finance.ts';
 import {
@@ -26,7 +27,7 @@ import {
   saveUserTransactions,
 } from '../utils/storage.ts';
 import { Language, languageOptions, translations } from '../utils/i18n.ts';
-import { getCurrencyName, getSupportedCurrencies, setCurrency, getCurrency } from '../utils/currency.ts';
+import { getCurrencyFlag, getCurrencyName, getSupportedCurrencies, setCurrency, getCurrency } from '../utils/currency.ts';
 import { Capacitor } from '@capacitor/core';
 import { BiometryType, NativeBiometric } from '@capgo/capacitor-native-biometric';
 import { getAppTimeZone, getSriLankaDate, setAppTimeZone, SUPPORTED_TIMEZONES } from '../utils/finance.ts';
@@ -40,6 +41,7 @@ import {
   requestNotificationPermission,
   requestExactAlarmPermission,
   sendNativeTestReminder,
+  sendLocalNotification,
   syncDailyReminderNotification,
 } from '../utils/notifications.ts';
 
@@ -90,6 +92,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       if (result === 'enabled') {
         setWebPushEnabled(true);
         onShowToast(lang === 'si' ? 'මෙම browser එකට notifications අවසරය ලබා දී ඇත.' : 'Notifications are enabled for this browser.', 'success');
+      } else if (result === 'missing-vapid-key' && Notification.permission === 'granted') {
+        setWebPushEnabled(true);
+        onShowToast(lang === 'si' ? 'Browser notification පරීක්ෂාව සූදානම්. App එක වසා තිබියදී Push යැවීමට Firebase VAPID key සහ server sender අවශ්‍යයි.' : 'Browser notification testing is ready. Background push needs a Firebase VAPID key and server sender.', 'warning');
       } else {
         const message = result === 'missing-vapid-key'
           ? (lang === 'si' ? 'Firebase Console හි Web Push VAPID key සකසා app එක නැවත publish කළ යුතුයි.' : 'Set the Web Push VAPID key in Firebase Console and republish the app.')
@@ -273,8 +278,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   const handleTestReminder = async () => {
     const permission = await requestNotificationPermission();
-    const sent = Capacitor.getPlatform() === 'android' && permission === 'granted'
-      ? await sendNativeTestReminder(lang)
+    const sent = permission === 'granted'
+      ? Capacitor.isNativePlatform()
+        ? await sendNativeTestReminder(lang)
+        : sendLocalNotification(lang === 'si' ? 'HM Wallet - පරීක්ෂණ මතක් කිරීම' : 'HM Wallet - Reminder test', lang === 'si' ? 'මතක් කිරීමේ notification එක ක්‍රියාත්මකයි.' : 'Your browser notification is working.')
       : false;
 
     if (sent) {
@@ -425,13 +432,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     <div className="space-y-4">
       {/* Profile Card */}
       <div className="rounded-3xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm backdrop-blur-md space-y-4">
-        <div className="flex items-center gap-4">
-          <button type="button" onClick={() => profileImageInputRef.current?.click()} aria-label={lang === 'si' ? 'Profile පින්තූරය මාරු කරන්න' : 'Change profile picture'} className="relative w-16 h-16 rounded-2xl overflow-hidden bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center text-xl font-bold text-white shadow-lg shadow-indigo-600/30 shrink-0">
+        <div className="flex items-start gap-3 sm:gap-4">
+          <button type="button" onClick={() => profileImageInputRef.current?.click()} aria-label={lang === 'si' ? 'Profile පින්තූරය මාරු කරන්න' : 'Change profile picture'} className="relative w-[4.5rem] h-[4.5rem] rounded-2xl overflow-hidden bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center text-xl font-bold text-white shadow-lg shadow-indigo-600/30 shrink-0">
             {user.photoDataUrl ? <img src={user.photoDataUrl} alt="Profile" className="w-full h-full object-cover" /> : user.name.slice(0, 1).toUpperCase()}
             <span className="absolute inset-x-0 bottom-0 bg-black/55 text-[8px] font-semibold py-0.5">{lang === 'si' ? 'මාරු' : 'Edit'}</span>
           </button>
           <input ref={profileImageInputRef} type="file" accept="image/*" className="hidden" onChange={handleProfileImageChange} />
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">{user.name}</h2>
               <span className="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 capitalize">
@@ -460,6 +467,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </span>
             </div>
           </div>
+          <button type="button" onClick={onLogout} className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-bold text-rose-600 transition hover:bg-rose-100 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300 dark:hover:bg-rose-900/40">
+            <LogOut size={14} /><span>{t.logout}</span>
+          </button>
         </div>
 
         <div className="pt-3 border-t border-slate-200 dark:border-slate-800 grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
@@ -500,8 +510,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
       </div>
 
-      <div className="rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 p-4 text-center text-xs text-slate-500 dark:text-slate-400">
-        <img src="/hm-nexa-founder.jpeg" alt="HM Nexa (Hansa Mihiranga)" className="mx-auto mb-2 h-16 w-16 rounded-full border-2 border-white object-cover object-[50%_25%] shadow-lg shadow-indigo-500/20 ring-2 ring-indigo-400/20" />
+      <div className="rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 p-5 text-center text-xs text-slate-500 dark:text-slate-400">
+        <img src="/hm-nexa-founder.jpeg" alt="HM Nexa (Hansa Mihiranga)" className="mx-auto mb-3 h-32 w-32 rounded-full border-2 border-white object-cover object-[50%_25%] shadow-xl shadow-indigo-500/25 ring-2 ring-indigo-400/20" />
         <p className="font-semibold">{lang === 'si' ? 'අප ගැන සහ සංවර්ධකයා' : 'About Us & Developer'}</p>
         <p>HM Nexa (Hansa Mihiranga)</p>
         <div className="mt-2 flex justify-center gap-2">
@@ -510,8 +520,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
       </div>
 
-      {/* Daily reminders are available only in the installed Android app. */}
-      {Capacitor.getPlatform() === 'android' && <div className="rounded-3xl bg-white dark:bg-slate-900/80 border border-indigo-200 dark:border-indigo-900/40 p-5 sm:p-6 shadow-sm backdrop-blur-md space-y-4">
+      {/* Scheduled Android reminders and permission-based web reminders. */}
+      <div className="rounded-3xl bg-white dark:bg-slate-900/80 border border-indigo-200 dark:border-indigo-900/40 p-5 sm:p-6 shadow-sm backdrop-blur-md space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
@@ -521,9 +531,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 {t.eveningReminderTitle}
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {t.eveningReminderDesc}
-              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{Capacitor.isNativePlatform() ? t.eveningReminderDesc : (lang === 'si' ? 'අවසර දුන් පසු මේ browser එක විවෘතව ඇති විට තෝරාගත් වේලාවට මතක් කරයි. App එක වසා තිබියදී යැවීමට server push අවශ්‍යයි.' : 'After permission, reminds at your chosen time while this browser is open. Delivery while closed needs a push server.')}</p>
             </div>
           </div>
 
@@ -568,7 +576,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </button>
           </div>
         )}
-      </div>}
+      </div>
 
       {/* Preferences & Appearance Card */}
       <div className="rounded-3xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm backdrop-blur-md space-y-4">
@@ -613,7 +621,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               className="max-w-44 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-indigo-300"
             >
               {getSupportedCurrencies().map((code) => (
-                <option key={code} value={code}>{`${code === (user.currency || 'LKR') ? '✓ ' : ''}${code} · ${getCurrencyName(code, lang === 'si' ? 'si' : 'en')}`}</option>
+                <option key={code} value={code}>{`${getCurrencyFlag(code)} ${code === (user.currency || 'LKR') ? '✓ ' : ''}${code} · ${getCurrencyName(code, lang === 'si' ? 'si' : 'en')}`}</option>
               ))}
             </select>
           </div>
@@ -622,8 +630,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 flex flex-col gap-3 sm:col-span-2">
               <div className="flex items-center justify-between gap-3">
               <div>
-                <div className="text-xs font-bold text-slate-900 dark:text-white">{lang === 'si' ? 'Android app ආරක්ෂාව' : 'Android app lock'}</div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{lang === 'si' ? 'App එකෙන් පිටවී නැවත එන විට password ඉල්ලයි.' : 'Ask for your password when returning to the app.'}</div>
+                <div className="text-xs font-bold text-slate-900 dark:text-white">{lang === 'si' ? 'App ආරක්ෂක අගුල' : 'App lock'}</div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{lang === 'si' ? 'App එකෙන් පිටවී නැවත එන විට ගිණුම නැවත තහවුරු කරයි.' : 'Reverify your account when returning to the app.'}</div>
               </div>
               <button type="button" role="switch" aria-checked={Boolean(user.appLockEnabled)} onClick={() => onUpdateProfile({ appLockEnabled: !user.appLockEnabled })} className={`rounded-full px-3 py-2 text-xs font-bold ${user.appLockEnabled ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200'}`}>
                 {user.appLockEnabled ? (lang === 'si' ? 'සක්‍රියයි' : 'On') : (lang === 'si' ? 'අක්‍රියයි' : 'Off')}
@@ -660,13 +668,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <a
-                href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.9.apk"
+                href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.0.apk"
                 download
                 target="_blank"
                 rel="noreferrer"
                 className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-sm"
               >
-                GitHub APK · 1.0.9
+                GitHub APK · 1.0.0
               </a>
               <a
                 href="https://drive.google.com/uc?export=download&id=1fzTynn1T3qNJdHBoSnBM-xeWlUtY7nf3"
@@ -679,6 +687,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </a>
             </div>
           </div>}
+          {!Capacitor.isNativePlatform() && <a href="https://hmwallet.web.app/" target="_blank" rel="noreferrer" className="flex min-h-12 items-center justify-between rounded-2xl border border-indigo-300/50 bg-indigo-50/80 px-4 text-sm font-bold text-indigo-800 shadow-sm transition hover:border-indigo-400 hover:bg-white dark:border-indigo-800/60 dark:bg-indigo-950/30 dark:text-indigo-200 dark:hover:bg-slate-800 sm:col-span-2">
+            <span>{lang === 'si' ? 'HM Wallet Web App විවෘත කරන්න' : 'Open HM Wallet Web App'}</span><ExternalLink size={16} />
+          </a>}
         </div>
       </div>
 
@@ -893,14 +904,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
       )}
 
-      {/* Logout button */}
-      <button
-        onClick={onLogout}
-        className="w-full py-3.5 px-4 rounded-2xl font-bold text-xs sm:text-sm text-rose-600 dark:text-rose-400 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/40 border border-rose-200 dark:border-rose-900/50 transition-colors flex items-center justify-center gap-2 shadow-sm"
-      >
-        <LogOut size={16} />
-        <span>{t.logout}</span>
-      </button>
     </div>
   );
 };
