@@ -45,6 +45,7 @@ import { GuidedTour } from './components/GuidedTour.tsx';
 import { PwaInstallPrompt } from './components/PwaInstallPrompt.tsx';
 import { Language, getLanguage, normalizeLanguage, setLanguage, translations } from './utils/i18n.ts';
 import { getCurrency, setCurrency } from './utils/currency.ts';
+import { authenticateWebBiometric, hasWebBiometricCredential } from './services/webBiometric.ts';
 import { checkAndTriggerEveningReminder, syncDailyReminderNotification } from './utils/notifications.ts';
 import {
   initAuth,
@@ -192,6 +193,21 @@ export default function App() {
     } catch {
       const passwordAccount = user.authProvider === 'firebase-password' || user.authProvider === 'password';
       setLockError(lang === 'si' ? (passwordAccount ? 'මුරපදය වැරදියි. නැවත උත්සාහ කරන්න.' : 'ගිණුම නැවත තහවුරු කළ නොහැකි විය. නැවත උත්සාහ කරන්න.') : (passwordAccount ? 'Incorrect password. Try again.' : 'Could not verify the account. Please try again.'));
+    } finally {
+      setIsUnlocking(false);
+    }
+  };
+
+  const handleWebBiometricUnlock = async () => {
+    if (!user || isUnlocking) return;
+    setIsUnlocking(true);
+    setLockError('');
+    try {
+      await authenticateWebBiometric(user.id);
+      setIsAppLocked(false);
+    } catch (error) {
+      console.warn('Web biometric unlock did not complete:', error);
+      setLockError(lang === 'si' ? 'Fingerprint / Face unlock සම්පූර්ණ කළ නොහැකි විය. Password එක භාවිත කරන්න.' : 'Biometric unlock did not complete. Use your password instead.');
     } finally {
       setIsUnlocking(false);
     }
@@ -820,7 +836,7 @@ export default function App() {
             <div className="text-center"><h2 className="text-xl font-extrabold tracking-tight">{lang === 'si' ? 'HM Wallet අගුළු හැරීම' : 'Unlock HM Wallet'}</h2><p className="mt-1 text-xs text-slate-400">{user.email}</p><p className="mt-2 text-[11px] text-indigo-200/80">{lang === 'si' ? 'ඔබේ මුදල් තොරතුරු ආරක්ෂිතයි' : 'Your finances, protected'}</p></div>
             {(user.authProvider === 'firebase-password' || user.authProvider === 'password') ? <label className="block text-xs font-semibold text-slate-300">{lang === 'si' ? 'මුරපදය' : 'Password'}<input autoComplete="current-password" type="password" required value={lockPassword} onChange={(e) => setLockPassword(e.target.value)} className="mt-1.5 min-h-12 w-full rounded-xl border border-slate-700 bg-slate-950 px-4 text-sm text-white outline-none focus:ring-2 focus:ring-indigo-500" /></label> : <p className="text-center text-xs text-slate-400">{lang === 'si' ? 'ඔබගේ Google / Facebook ගිණුමෙන් නැවත තහවුරු කරන්න.' : `Verify again with ${user.authProvider === 'facebook' ? 'Facebook' : 'Google'}.`}</p>}
             {lockError && <p role="alert" className="text-xs text-rose-300">{lockError}</p>}
-            {user.appBiometricsEnabled && <button type="button" onClick={async () => {
+            {Capacitor.getPlatform() === 'android' && user.appBiometricsEnabled && <button type="button" onClick={async () => {
               setLockError('');
               try {
                 const available = await NativeBiometric.isAvailable();
@@ -831,6 +847,7 @@ export default function App() {
                 setLockError(lang === 'si' ? 'Biometric unlock අසාර්ථක විය. Password එක භාවිත කරන්න.' : 'Biometric unlock failed. Please use your password.');
               }
             }} className="min-h-11 w-full rounded-xl border border-indigo-400/50 bg-indigo-500/10 text-sm font-semibold text-indigo-200">{lang === 'si' ? 'Fingerprint / Face unlock' : 'Unlock with fingerprint / face'}</button>}
+            {!Capacitor.isNativePlatform() && hasWebBiometricCredential(user.id) && <button type="button" disabled={isUnlocking} onClick={() => void handleWebBiometricUnlock()} className="min-h-11 w-full rounded-xl border border-indigo-400/50 bg-indigo-500/10 text-sm font-semibold text-indigo-200 disabled:opacity-60">{isUnlocking ? (lang === 'si' ? 'පරීක්ෂා කරමින්…' : 'Verifying…') : (lang === 'si' ? 'Fingerprint / Face unlock' : 'Unlock with fingerprint / face')}</button>}
             <button disabled={isUnlocking} className="min-h-12 w-full rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-sm font-bold disabled:opacity-60">{isUnlocking ? (lang === 'si' ? 'පරීක්ෂා කරමින්...' : 'Checking...') : (lang === 'si' ? 'ඇතුළු වන්න' : 'Unlock')}</button>
             <button type="button" onClick={handleLogout} className="w-full py-2 text-xs font-semibold text-slate-400 hover:text-white">{lang === 'si' ? 'ගිණුමෙන් ඉවත් වන්න' : 'Sign out'}</button>
           </form>

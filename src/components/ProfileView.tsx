@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import {
   User,
   Mail,
@@ -35,6 +35,7 @@ import { createDailyTransactionsPdf } from '../utils/dailyTransactionsPdf.ts';
 import { shareOrDownloadFile } from '../utils/exportFile.ts';
 import { isAppleMobileDevice } from '../utils/device.ts';
 import { disableWebPushForUser, enableWebPushForUser, showWebPushTest } from '../services/webPush.ts';
+import { hasWebBiometricCredential, registerWebBiometric, removeWebBiometric } from '../services/webBiometric.ts';
 import {
   getReminderSettings,
   saveReminderSettings,
@@ -81,9 +82,37 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [incomeLimitSaved, setIncomeLimitSaved] = useState(false);
   const [webPushEnabled, setWebPushEnabled] = useState(false);
   const [webPushBusy, setWebPushBusy] = useState(false);
+  const [webBiometricConfigured, setWebBiometricConfigured] = useState(() => hasWebBiometricCredential(user.id));
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const profileImageInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setWebBiometricConfigured(hasWebBiometricCredential(user.id));
+  }, [user.id]);
+
+  const handleToggleWebBiometric = async () => {
+    if (webBiometricConfigured) {
+      removeWebBiometric(user.id);
+      setWebBiometricConfigured(false);
+      onShowToast(lang === 'si' ? 'මෙම browser එකේ biometric unlock ඉවත් කළා.' : 'Biometric unlock removed from this browser.', 'success');
+      return;
+    }
+    try {
+      await registerWebBiometric(user.id, user.email);
+      setWebBiometricConfigured(true);
+      onShowToast(lang === 'si' ? 'මෙම browser එකට Fingerprint / Face unlock සකස් කළා.' : 'Fingerprint / Face unlock is set up for this browser.', 'success');
+    } catch (error) {
+      console.warn('Could not enroll a web platform authenticator:', error);
+      const unsupported = error instanceof Error && error.message.startsWith('platform-authenticator-');
+      onShowToast(
+        unsupported
+          ? (lang === 'si' ? 'මෙම browser/device එකේ platform fingerprint හෝ Face unlock නොමැත. Password එක භාවිත කරන්න.' : 'This browser/device has no platform fingerprint or Face unlock. Use your password instead.')
+          : (lang === 'si' ? 'Biometric setup අවලංගු විය හෝ අසාර්ථකයි. නැවත උත්සාහ කරන්න.' : 'Biometric setup was cancelled or failed. Please try again.'),
+        'warning',
+      );
+    }
+  };
 
   const handleWebPushSetup = async () => {
     setWebPushBusy(true);
@@ -626,7 +655,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </select>
           </div>
 
-          {user.authProvider === 'firebase-password' && (
+          {user.authProvider !== 'demo' && (
             <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 flex flex-col gap-3 sm:col-span-2">
               <div className="flex items-center justify-between gap-3">
               <div>
@@ -650,6 +679,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       onShowToast(lang === 'si' ? 'Biometric unlock සක්‍රිය කළා.' : 'Biometric unlock enabled.', 'success');
                     } catch { onShowToast(lang === 'si' ? 'Fingerprint / Face පරීක්ෂාව අසාර්ථකයි. නැවත උත්සාහ කරන්න.' : 'Fingerprint / face check failed. Please try again.', 'error'); }
                   }} className={`rounded-full px-3 py-2 text-xs font-bold ${user.appBiometricsEnabled ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200'}`}>{user.appBiometricsEnabled ? (lang === 'si' ? 'සක්‍රියයි' : 'On') : (lang === 'si' ? 'අක්‍රියයි' : 'Off')}</button>
+                </div>
+              )}
+              {user.appLockEnabled && !Capacitor.isNativePlatform() && (
+                <div className="flex items-center justify-between gap-3 border-t border-emerald-200 pt-3 dark:border-emerald-900/50">
+                  <div><div className="text-xs font-semibold text-slate-800 dark:text-slate-100">Fingerprint / Face unlock</div><div className="mt-0.5 text-[10px] text-slate-500">{lang === 'si' ? 'මෙම browser/device එකේ platform biometric එක භාවිත කරයි. අවශ්‍ය නම් device PIN එක පෙන්විය හැක.' : 'Uses this browser/device platform authenticator. Your device may offer its PIN as a fallback.'}</div></div>
+                  <button type="button" role="switch" aria-checked={webBiometricConfigured} onClick={() => void handleToggleWebBiometric()} className={`rounded-full px-3 py-2 text-xs font-bold ${webBiometricConfigured ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200'}`}>{webBiometricConfigured ? (lang === 'si' ? 'සක්‍රියයි' : 'On') : (lang === 'si' ? 'සකසන්න' : 'Set up')}</button>
                 </div>
               )}
             </div>
