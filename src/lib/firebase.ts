@@ -69,10 +69,11 @@ export const db: Firestore = (() => {
 // Initialize Auth
 export const auth = getAuth(app);
 
-// Request only the per-file Drive permission used for private receipts and the Sheets API.
+// Keep normal sign-in limited to identity. Requesting Drive/Sheets scopes here
+// triggers Google's unverified-app warning for every user, even those who only
+// want to sign in. Spreadsheet access should be requested only from an explicit
+// export action after the OAuth app is verified.
 export const googleProvider = new GoogleAuthProvider();
-googleProvider.addScope('https://www.googleapis.com/auth/drive.file');
-googleProvider.addScope('https://www.googleapis.com/auth/spreadsheets');
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const facebookProvider = new FacebookAuthProvider();
