@@ -33,6 +33,7 @@ import { getAppTimeZone, getSriLankaDate, setAppTimeZone, SUPPORTED_TIMEZONES } 
 import { createDailyTransactionsPdf } from '../utils/dailyTransactionsPdf.ts';
 import { shareOrDownloadFile } from '../utils/exportFile.ts';
 import { isAppleMobileDevice } from '../utils/device.ts';
+import { disableWebPushForUser, enableWebPushForUser, showWebPushTest } from '../services/webPush.ts';
 import {
   getReminderSettings,
   saveReminderSettings,
@@ -76,9 +77,50 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [selectedTimeZone, setSelectedTimeZone] = useState(user.timeZone || getAppTimeZone());
   const [budgetSaved, setBudgetSaved] = useState(false);
   const [incomeLimitSaved, setIncomeLimitSaved] = useState(false);
+  const [webPushEnabled, setWebPushEnabled] = useState(false);
+  const [webPushBusy, setWebPushBusy] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const profileImageInputRef = useRef<HTMLInputElement>(null);
+
+  const handleWebPushSetup = async () => {
+    setWebPushBusy(true);
+    try {
+      const result = await enableWebPushForUser(user.id);
+      if (result === 'enabled') {
+        setWebPushEnabled(true);
+        onShowToast(lang === 'si' ? 'මෙම browser එකට notifications අවසරය ලබා දී ඇත.' : 'Notifications are enabled for this browser.', 'success');
+      } else {
+        const message = result === 'missing-vapid-key'
+          ? (lang === 'si' ? 'Firebase Console හි Web Push VAPID key සකසා app එක නැවත publish කළ යුතුයි.' : 'Set the Web Push VAPID key in Firebase Console and republish the app.')
+          : result === 'permission-denied'
+            ? (lang === 'si' ? 'Browser settings තුළ HM Wallet notifications අවසර දෙන්න.' : 'Allow HM Wallet notifications in your browser settings.')
+            : result === 'unsupported'
+              ? (lang === 'si' ? 'මෙම browser එක Web Push සඳහා සහාය නොදක්වයි.' : 'This browser does not support Web Push.')
+              : (lang === 'si' ? 'Web Push token එක සකස් කළ නොහැකි විය.' : 'Could not create a Web Push token.');
+        onShowToast(message, 'warning');
+      }
+    } catch (error) {
+      console.error('Web push setup failed:', error);
+      onShowToast(lang === 'si' ? 'Web notification සකස් කළ නොහැකි විය. Firebase setup පරීක්ෂා කරන්න.' : 'Could not set up web notifications. Check the Firebase configuration.', 'error');
+    } finally {
+      setWebPushBusy(false);
+    }
+  };
+
+  const handleWebPushDisable = async () => {
+    setWebPushBusy(true);
+    try {
+      await disableWebPushForUser(user.id);
+      setWebPushEnabled(false);
+      onShowToast(lang === 'si' ? 'මෙම browser එකේ Web Push ලියාපදිංචිය ඉවත් කළා.' : 'Web Push registration removed for this browser.', 'success');
+    } catch (error) {
+      console.error('Web push disable failed:', error);
+      onShowToast(lang === 'si' ? 'Web Push අක්‍රිය කළ නොහැකි විය.' : 'Could not disable Web Push.', 'error');
+    } finally {
+      setWebPushBusy(false);
+    }
+  };
 
   const handleProfileImageChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -618,13 +660,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <a
-                href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.8.apk"
+                href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.9.apk"
                 download
                 target="_blank"
                 rel="noreferrer"
                 className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-sm"
               >
-                GitHub APK · 1.0.8
+                GitHub APK · 1.0.9
               </a>
               <a
                 href="https://drive.google.com/uc?export=download&id=1fzTynn1T3qNJdHBoSnBM-xeWlUtY7nf3"
@@ -639,6 +681,24 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>}
         </div>
       </div>
+
+      {!Capacitor.isNativePlatform() && <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/80 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 items-start gap-3">
+            <div className="rounded-2xl bg-cyan-500/10 p-3 text-cyan-500"><Bell size={18} /></div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">{lang === 'si' ? 'Web Push Notifications' : 'Web Push Notifications'}</h3>
+              <p className="mt-1 max-w-xl text-xs leading-5 text-slate-500 dark:text-slate-400">{lang === 'si' ? 'මෙම browser එකේ දැනුම්දීම් අවසරය සකසා පරීක්ෂා කරන්න. පිටුව වසා තිබියදී දැනුම්දීමක් යැවීමට Firebase Messaging server එකක්ද අවශ්‍යයි.' : 'Enable and test notifications for this browser. Sending pushes while the app is closed also needs a Firebase Messaging sender.'}</p>
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <button type="button" disabled={webPushBusy} onClick={() => void (webPushEnabled ? handleWebPushDisable() : handleWebPushSetup())} className={`min-h-10 rounded-xl px-3 text-xs font-bold disabled:opacity-60 ${webPushEnabled ? 'border border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-200' : 'bg-cyan-600 text-white hover:bg-cyan-500'}`}>
+              {webPushBusy ? (lang === 'si' ? 'සකසමින්…' : 'Working…') : webPushEnabled ? (lang === 'si' ? 'අක්‍රිය කරන්න' : 'Disable') : (lang === 'si' ? 'සක්‍රිය කරන්න' : 'Enable')}
+            </button>
+            {webPushEnabled && <button type="button" disabled={webPushBusy} onClick={() => void showWebPushTest(lang).then(() => onShowToast(lang === 'si' ? 'පරීක්ෂණ notification එක යැව්වා.' : 'Test notification sent.', 'success')).catch(() => onShowToast(lang === 'si' ? 'Browser notification permission නැත.' : 'Browser notification permission is unavailable.', 'warning'))} className="min-h-10 rounded-xl border border-cyan-300/30 px-3 text-xs font-bold text-cyan-700 dark:text-cyan-200">{lang === 'si' ? 'පරීක්ෂා කරන්න' : 'Send test'}</button>}
+          </div>
+        </div>
+      </div>}
 
       {/* Monthly Budget Setting Card */}
       <div className="rounded-3xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm backdrop-blur-md space-y-3">

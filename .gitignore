@@ -27,6 +27,7 @@ android/app/src/main/assets/public/
 !release/hm-wallet-1.0.3.apk
 !release/hm-wallet-1.0.4.apk
 !release/hm-wallet-1.0.8.apk
+!release/hm-wallet-1.0.9.apk
 *.aab
 *.jks
 *.keystore

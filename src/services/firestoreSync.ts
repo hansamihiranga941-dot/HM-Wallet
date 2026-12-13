@@ -153,13 +153,12 @@ export function subscribeToWalletData(
     doc(db, 'users', userId),
     { includeMetadataChanges: true },
     (snapshot) => {
-      if (!snapshot.exists()) return;
-      const data = snapshot.data();
+      const data = snapshot.exists() ? snapshot.data() : null;
       onData({
-        user: data as UserAccount,
-        accounts: Array.isArray(data.accounts) ? (data.accounts as Account[]) : undefined,
-        goals: Array.isArray(data.goals) ? (data.goals as SavingsGoal[]) : undefined,
-        recurringRules: Array.isArray(data.recurringRules) ? (data.recurringRules as RecurringRule[]) : undefined,
+        user: data ? data as UserAccount : null,
+        accounts: Array.isArray(data?.accounts) ? (data.accounts as Account[]) : undefined,
+        goals: Array.isArray(data?.goals) ? (data.goals as SavingsGoal[]) : undefined,
+        recurringRules: Array.isArray(data?.recurringRules) ? (data.recurringRules as RecurringRule[]) : undefined,
         fromCache: snapshot.metadata.fromCache,
       });
     },

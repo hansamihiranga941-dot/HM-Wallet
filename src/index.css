@@ -121,25 +121,20 @@
 }
 }
 
-/* Custom scrollbar for mobile feel */
-::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.2);
-  border-radius: 9999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.4);
-}
+/* Keep scrolling enabled while hiding the visual track/thumb on desktop and mobile. */
+html, body, * { scrollbar-width: none; -ms-overflow-style: none; }
+::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
 /* Premium wallet shell with cinematic depth for the dark-only theme. */
 #root { min-height: 100dvh; }
 .hm-app-main { padding-bottom: calc(8rem + env(safe-area-inset-bottom)); }
+.hm-install-logo { transform-style: preserve-3d; animation: hm-install-float 4.8s ease-in-out infinite; }
+@keyframes hm-install-float { 0%, 100% { transform: rotateX(9deg) rotateY(-12deg) translateY(0); } 50% { transform: rotateX(2deg) rotateY(10deg) translateY(-7px); } }
+.hm-lock-card { background: radial-gradient(ellipse at 50% 0%, rgb(99 102 241 / 18%), transparent 48%), linear-gradient(155deg, #121b31, #080d19 72%); box-shadow: 0 32px 90px rgb(0 0 0 / 56%), inset 0 1px rgb(255 255 255 / 8%); }
+.hm-lock-logo { transform-style: preserve-3d; animation: hm-lock-float 4.6s ease-in-out infinite; box-shadow: 0 22px 55px rgb(99 102 241 / 34%), 0 0 34px rgb(34 211 238 / 12%); }
+@keyframes hm-lock-float { 0%, 100% { transform: rotateX(10deg) rotateY(-13deg) translateY(0); } 50% { transform: rotateX(2deg) rotateY(12deg) translateY(-5px); } }
+@media (prefers-reduced-motion: reduce) { .hm-install-logo { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .hm-lock-logo { animation: none !important; } }
 .dark #root {
   background-image:
     radial-gradient(ellipse at 16% 4%, rgb(34 197 94 / 7%), transparent 32%),

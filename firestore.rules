@@ -79,6 +79,18 @@ service cloud.firestore {
           && validTransaction(request.resource.data, userId, transactionId);
         allow delete: if isOwner(userId);
       }
+
+      match /webPushTokens/{tokenId} {
+        allow get, list: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && request.resource.data.keys().hasOnly(['token', 'platform', 'updatedAt'])
+          && request.resource.data.token is string
+          && request.resource.data.token.size() > 0
+          && request.resource.data.token.size() <= 4096
+          && request.resource.data.platform == 'web'
+          && request.resource.data.updatedAt is int;
+        allow delete: if isOwner(userId);
+      }
     }
 
     match /{document=**} {

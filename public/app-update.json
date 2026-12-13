@@ -1,7 +1,7 @@
 {
-  "versionCode": 20,
-  "versionName": "1.0.8",
-  "downloadUrl": "https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.8.apk",
-  "releaseNotesSi": "PDF හා backup share කිරීම, රිසිට්පත් export, Google Sheets sync, Analytics සහ navigation වැඩිදියුණු කර ඇත. Reminder එකට HM Wallet ලාංඡනය එක් කර ඇත.",
-  "releaseNotesEn": "Improved PDF and backup sharing, receipt exports, Google Sheets sync, analytics, and page navigation. Added the HM Wallet icon to reminders."
+  "versionCode": 21,
+  "versionName": "1.0.9",
+  "downloadUrl": "https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.9.apk",
+  "releaseNotesSi": "Firestore හි අනවශ්‍ය දත්ත fetch අඩු කළා. Google/Facebook පිවිසුම්, Web App install සහ Push සැකසුම්, Analytics, සහ app වේගය වැඩිදියුණු කළා.",
+  "releaseNotesEn": "Reduced duplicate Firestore reads. Added Google/Facebook sign-in, Web App installation and push setup, expanded analytics, and improved loading."
 }

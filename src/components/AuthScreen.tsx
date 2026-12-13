@@ -27,6 +27,8 @@ import {
   saveUserTransactions,
   saveUserGoals,
   saveUserRecurringRules,
+  getUserGoals,
+  getUserRecurringRules,
   migrateLocalUserId,
 } from '../utils/storage.ts';
 import {
@@ -43,11 +45,9 @@ import { getCurrencyForCountry, getCurrencyName, getSupportedCurrencies, setCurr
 import { nextMonthlySalaryDate } from '../utils/recurringDates.ts';
 import { isAppleMobileDevice } from '../utils/device.ts';
 import { isValidInternationalPhone, normalizeInternationalPhone, PHONE_COUNTRIES } from '../utils/phoneCountries.ts';
-import { createEmailPasswordUser, sendFirebasePasswordResetEmail, signInEmailPasswordUser } from '../lib/firebase.ts';
+import { createEmailPasswordUser, sendFirebasePasswordResetEmail, signInEmailPasswordUser, googleSignIn, facebookSignIn } from '../lib/firebase.ts';
 import {
   saveUserToFirestore,
-  getUserFromFirestore,
-  fetchCloudUserData,
   saveWalletDataToFirestore,
 } from '../services/firestoreSync.ts';
 
@@ -73,6 +73,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [loginIdentifier, setLoginIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [socialLoading, setSocialLoading] = useState<'google' | 'facebook' | null>(null);
 
   // Sign Up fields
   const [name, setName] = useState('');
@@ -125,6 +126,67 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     }
   };
 
+  const handleSocialSignIn = async (provider: 'google' | 'facebook') => {
+    setErrorMsg('');
+    setSuccessMsg('');
+    setSocialLoading(provider);
+    try {
+      const result = provider === 'google' ? await googleSignIn() : await facebookSignIn();
+      if (!result) throw new Error('Social sign-in was cancelled.');
+      const socialUser = result.user;
+      const accessToken = provider === 'google' && 'accessToken' in result
+        ? (result as Awaited<ReturnType<typeof googleSignIn>>)?.accessToken || null
+        : null;
+      const emailAddress = socialUser.email?.trim().toLowerCase();
+      if (!emailAddress) throw new Error('email-required');
+
+      const users = getStoredUsers();
+      const existing = users.find((entry) => entry.user.email.trim().toLowerCase() === emailAddress);
+      if (existing && existing.user.id !== socialUser.uid) migrateLocalUserId(existing.user.id, socialUser.uid);
+
+      const profile: UserAccount = {
+        ...(existing?.user || {} as UserAccount),
+        id: socialUser.uid,
+        name: socialUser.displayName || existing?.user.name || emailAddress.split('@')[0],
+        email: emailAddress,
+        registeredAt: existing?.user.registeredAt || socialUser.metadata.creationTime || new Date().toISOString(),
+        authProvider: provider,
+        ...(socialUser.photoURL ? { photoDataUrl: socialUser.photoURL } : {}),
+      };
+
+      if (result.isNewUser) {
+        const existingAccounts = getUserAccounts(socialUser.uid);
+        const initialAccounts = existingAccounts.length ? existingAccounts : getEmptyDefaultAccounts(socialUser.uid);
+        if (!existingAccounts.length) saveUserAccounts(socialUser.uid, initialAccounts);
+        await saveUserToFirestore(profile, {
+          accounts: initialAccounts,
+          goals: getUserGoals(result.user.uid),
+          recurringRules: getUserRecurringRules(result.user.uid),
+        });
+      }
+
+      saveStoredUsers(users.filter((entry) => entry.user.email.trim().toLowerCase() !== emailAddress).concat({ user: profile }));
+      setActiveUser(profile);
+      setSuccessMsg(lang === 'si' ? 'සාර්ථකව පිවිසුණා. ඔබේ දත්ත sync කරමින් පවතී.' : 'Signed in. Syncing your data.');
+      onLoginSuccess(profile, accessToken);
+    } catch (error: any) {
+      console.error(`${provider} sign-in failed:`, error);
+      if (error?.message === 'email-required') {
+        setErrorMsg(lang === 'si' ? 'මෙම ගිණුමෙන් Email ලිපිනය ලබාගත නොහැක. Email/password පිවිසුම භාවිත කරන්න.' : 'This account did not provide an email address. Please use email and password sign-in.');
+      } else if (error?.code === 'auth/operation-not-allowed' || error?.code === 'auth/configuration-not-found') {
+        setErrorMsg(lang === 'si'
+          ? `${provider === 'google' ? 'Google' : 'Facebook'} පිවිසුම Firebase Console හි සක්‍රිය කළ යුතුයි.`
+          : `${provider === 'google' ? 'Google' : 'Facebook'} sign-in must be enabled in Firebase Console.`);
+      } else if (error?.code === 'auth/account-exists-with-different-credential') {
+        setErrorMsg(lang === 'si' ? 'මෙම Email එකට වෙනත් පිවිසුම් ක්‍රමයක් තිබේ. මුල් ක්‍රමය භාවිත කරන්න.' : 'This email already uses another sign-in method. Use the original method.');
+      } else {
+        setErrorMsg(lang === 'si' ? 'සමාජ ගිණුමෙන් පිවිසිය නොහැකි විය. නැවත උත්සාහ කරන්න.' : 'Could not sign in with this provider. Please try again.');
+      }
+    } finally {
+      setSocialLoading(null);
+    }
+  };
+
   // Format YYYY-MM-DD to DD/MM/YYYY {දිනය/මාසය/අවුරුද්ද}
   const formatBirthDate = (isoDate: string): string => {
     if (!isoDate) return '';
@@ -166,21 +228,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     try {
       const credential = await signInEmailPasswordUser(trimmedInput, loginPassword);
       const uid = credential.user.uid;
-      setSuccessMsg(lang === 'si' ? 'පිවිසුම සාර්ථකයි! දත්ත Cloud එකෙන් ලබාගනිමින් පවතී...' : 'Signed in! Syncing data from cloud...');
+      setSuccessMsg(lang === 'si' ? 'පිවිසුම සාර්ථකයි! Cloud sync සම්බන්ධ කරමින් පවතී...' : 'Signed in! Connecting cloud sync...');
 
-      // Directly fetch user cloud data (profile, accounts, transactions, goals)
-      let cloudData: Awaited<ReturnType<typeof fetchCloudUserData>>;
-      try {
-        cloudData = await fetchCloudUserData(uid);
-      } catch (cloudError) {
-        console.error('Signed in, but cloud data could not be fetched:', cloudError);
-        setErrorMsg(lang === 'si'
-          ? 'පිවිසුම සාර්ථකයි. නමුත් Cloud දත්ත ලබාගත නොහැකි විය; Internet/Firebase rules පරීක්ෂා කරන්න.'
-          : 'Signed in, but cloud data could not be loaded. Check the internet and Firebase rules.');
-        cloudData = { profile: null, accounts: [], goals: [], recurringRules: [], transactions: [] };
-      }
-
-      let profile: UserAccount = cloudData.profile || existing?.user || {
+      // Keep local data immediately available. The app's Firestore listeners
+      // perform the single initial cloud read and then deliver changed records.
+      let profile: UserAccount = existing?.user || {
         id: uid,
         name: credential.user.displayName || trimmedInput.split('@')[0],
         email: trimmedInput,
@@ -191,32 +243,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
       if (existing && existing.user.id !== uid) migrateLocalUserId(existing.user.id, uid);
 
-      // Hydrate local storage with cloud accounts, transactions, goals, rules
-      if (cloudData.accounts && cloudData.accounts.length > 0) {
-        saveUserAccounts(uid, cloudData.accounts);
-      } else {
-        const localAccounts = getUserAccounts(uid);
-        if (localAccounts.length === 0) {
-          const defaultAccounts = getEmptyDefaultAccounts(uid);
-          saveUserAccounts(uid, defaultAccounts);
-          void saveWalletDataToFirestore(uid, { accounts: defaultAccounts, goals: [], recurringRules: [] }).catch(() => {});
-        }
-      }
-
-      if (cloudData.transactions && cloudData.transactions.length > 0) {
-        saveUserTransactions(uid, cloudData.transactions);
-      }
-
-      if (cloudData.goals && cloudData.goals.length > 0) {
-        saveUserGoals(uid, cloudData.goals);
-      }
-
-      if (cloudData.recurringRules && cloudData.recurringRules.length > 0) {
-        saveUserRecurringRules(uid, cloudData.recurringRules);
-      }
-
       saveStoredUsers(users.filter((entry) => entry.user.email.trim().toLowerCase() !== trimmedInput).concat({ user: profile }));
-      await saveUserToFirestore(profile).catch(() => {});
       setActiveUser(profile);
       setTimeout(() => onLoginSuccess(profile!), 300);
       return;
@@ -526,12 +553,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         {!Capacitor.isNativePlatform() && !isAppleMobileDevice() && (
           <div className="mb-5 space-y-2">
             <a
-              href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.8.apk"
+              href="https://raw.githubusercontent.com/hansamihiranga941-dot/HM-Wallet/main/release/hm-wallet-1.0.9.apk"
               download
               className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-sm shadow-lg shadow-indigo-500/25 transition-all flex items-center justify-center gap-2"
             >
               <Download className="w-4 h-4" />
-              <span>{lang === 'si' ? 'Android APK බාගන්න · 1.0.8' : 'Download Android APK · 1.0.8'}</span>
+              <span>{lang === 'si' ? 'Android APK බාගන්න · 1.0.9' : 'Download Android APK · 1.0.9'}</span>
             </a>
             <div className="text-center text-[11px] text-slate-500 dark:text-slate-400">
               {lang === 'si' ? 'Google Drive හරහාත් බාගත හැකියි:' : 'Also available on Google Drive:'}{' '}
@@ -596,6 +623,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
         {/* TAB 1: SIGN IN (Email and Password) */}
         {activeTab === 'signin' && (
+          <>
           <form onSubmit={handleSignIn} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
@@ -654,6 +682,18 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
+          <div className="mt-4 space-y-2">
+            <div className="flex items-center gap-3 text-[10px] font-medium text-slate-400"><span className="h-px flex-1 bg-slate-200 dark:bg-slate-800" /><span>{lang === 'si' ? 'නැතිනම්' : 'OR CONTINUE WITH'}</span><span className="h-px flex-1 bg-slate-200 dark:bg-slate-800" /></div>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" disabled={Boolean(socialLoading)} onClick={() => void handleSocialSignIn('google')} className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800">
+                <span className="mr-2 font-black text-blue-500">G</span>{socialLoading === 'google' ? (lang === 'si' ? 'සම්බන්ධ වෙමින්…' : 'Connecting…') : 'Google'}
+              </button>
+              <button type="button" disabled={Boolean(socialLoading)} onClick={() => void handleSocialSignIn('facebook')} className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800">
+                <span className="mr-2 font-black text-blue-700">f</span>{socialLoading === 'facebook' ? (lang === 'si' ? 'සම්බන්ධ වෙමින්…' : 'Connecting…') : 'Facebook'}
+              </button>
+            </div>
+          </div>
+          </>
         )}
 
         {/* TAB 2: SIGN UP (Exact 6 fields requested by user) */}

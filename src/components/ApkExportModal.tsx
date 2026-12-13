@@ -71,7 +71,7 @@ ${lang === 'si' ? '# APK ගොනුව: android\\app\\build\\outputs\\apk\\deb
             </div>
             <div>
               <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-                {lang === 'si' ? 'Android APK සහ Mobile App මාර්ගෝපදේශය' : 'Android APK & Mobile App Guide'}
+                {lang === 'si' ? 'Web App සහ Android App' : 'Web App & Android App'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {lang === 'si'
@@ -99,7 +99,7 @@ ${lang === 'si' ? '# APK ගොනුව: android\\app\\build\\outputs\\apk\\deb
             }`}
           >
             <Smartphone className="w-4 h-4" />
-            <span>{lang === 'si' ? '1. Phone Install (PWA)' : '1. Phone Install (PWA)'}</span>
+            <span>{lang === 'si' ? '1. Web App' : '1. Web App (PWA)'}</span>
           </button>
           <button
             onClick={() => setActiveTab('apk')}
@@ -110,7 +110,7 @@ ${lang === 'si' ? '# APK ගොනුව: android\\app\\build\\outputs\\apk\\deb
             }`}
           >
             <Download className="w-4 h-4" />
-            <span>{lang === 'si' ? '2. APK ගොනුව (Build)' : '2. Build APK'}</span>
+            <span>{lang === 'si' ? '2. Android APK' : '2. Android APK'}</span>
           </button>
           <button
             onClick={() => setActiveTab('firebase')}
@@ -134,14 +134,17 @@ ${lang === 'si' ? '# APK ගොනුව: android\\app\\build\\outputs\\apk\\deb
                 <div>
                   <h4 className="font-semibold text-sm text-indigo-900 dark:text-indigo-200">
                     {lang === 'si'
-                      ? 'කිසිදු සංකීර්ණත්වයකින් තොරව ඕනෑම දුරකථනයකට Install කරගන්න'
-                      : 'Install on any Android device directly from browser'}
+                      ? 'Web App එක මුල් තිරයට එක්කරගන්න'
+                      : 'Install the Web App on your home screen'}
                   </h4>
                   <p className="text-xs text-indigo-700/80 dark:text-indigo-300/80 mt-1 leading-relaxed">
                     {lang === 'si'
-                      ? 'අප විසින් මෙම යෙදුම Progressive Web App (PWA) තාක්ෂණයෙන් සන්නද්ධ කර ඇත. එබැවින් Google Chrome හෝ Samsung Browser මඟින් App එකක් ලෙස කෙලින්ම Install කරගත හැක.'
-                      : 'Equipped with PWA technology. Users can install it directly to their home screen with custom icon, splash screen, and offline support.'}
+                      ? 'Web App එක browser එකෙන්ම විවෘත කර භාවිත කරන්න. Android APK එක වෙනම ලබාගත හැකියි.'
+                      : 'Open HM Wallet in your browser. You can add the Web App to your home screen; the Android APK is available separately.'}
                   </p>
+                  <a href={window.location.origin} target="_blank" rel="noreferrer" className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-xl border border-indigo-300/50 bg-white/70 px-3 text-xs font-bold text-indigo-700 hover:bg-white dark:border-indigo-700 dark:bg-slate-900/60 dark:text-indigo-200 dark:hover:bg-slate-800">
+                    <ExternalLink className="h-3.5 w-3.5" />{lang === 'si' ? 'HM Wallet Web App විවෘත කරන්න' : 'Open HM Wallet Web App'}
+                  </a>
                 </div>
               </div>
             </div>
@@ -177,8 +180,8 @@ ${lang === 'si' ? '# APK ගොනුව: android\\app\\build\\outputs\\apk\\deb
                   </span>
                   <span>
                     {lang === 'si'
-                      ? 'ස්වයංක්‍රීයව ඔබගේ Phone එකේ Apps අතර "මුදල් පාලනය" නමින් Icon එකක් සහිතව Native App එකක් ලෙස ස්ථාපනය වේ!'
-                      : 'The app is now installed on your Android phone just like a normal Play Store app!'}
+                      ? 'Web App එක දැන් ඔබගේ මුල් තිරයේ HM Wallet icon එකෙන් විවෘත වේ.'
+                      : 'HM Wallet now opens from the home screen using its app icon.'}
                   </span>
                 </div>
               </div>

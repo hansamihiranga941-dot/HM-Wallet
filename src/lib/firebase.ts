@@ -2,6 +2,7 @@ import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
+  FacebookAuthProvider,
   signInWithPopup,
   signOut,
   onAuthStateChanged,
@@ -72,6 +73,10 @@ googleProvider.addScope('https://www.googleapis.com/auth/drive.file');
 googleProvider.addScope('https://www.googleapis.com/auth/spreadsheets');
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
+export const facebookProvider = new FacebookAuthProvider();
+facebookProvider.addScope('email');
+facebookProvider.setCustomParameters({ display: 'popup' });
+
 /** Passwordless Firebase sign-in. Firebase emails a secure link, not a numeric OTP. */
 export const sendEmailSignInLink = (email: string) => sendSignInLinkToEmail(auth, email, {
   url: `${window.location.origin}${window.location.pathname}`,
@@ -130,15 +135,12 @@ export const initAuth = (
   });
 };
 
-export const googleSignIn = async (): Promise<{ user: User; accessToken: string; isNewUser: boolean } | null> => {
+export const googleSignIn = async (): Promise<{ user: User; accessToken: string | null; isNewUser: boolean } | null> => {
   try {
     isSigningIn = true;
     const result = await signInWithPopup(auth, googleProvider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
-    if (!credential?.accessToken) {
-      throw new Error('Google OAuth Access Token එක ලබා ගැනීමට නොහැකි විය.');
-    }
-    cachedAccessToken = credential.accessToken;
+    cachedAccessToken = credential?.accessToken || null;
     return {
       user: result.user,
       accessToken: cachedAccessToken,
@@ -149,6 +151,19 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken: string;
     throw error;
   } finally {
     isSigningIn = false;
+  }
+};
+
+export const facebookSignIn = async (): Promise<{ user: User; isNewUser: boolean }> => {
+  try {
+    const result = await signInWithPopup(auth, facebookProvider);
+    return {
+      user: result.user,
+      isNewUser: getAdditionalUserInfo(result)?.isNewUser ?? false,
+    };
+  } catch (error) {
+    console.error('Sign in with Facebook error:', error);
+    throw error;
   }
 };
 

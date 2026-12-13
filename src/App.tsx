@@ -38,19 +38,11 @@ import { nextRecurringDate } from './utils/recurringDates.ts';
 import { mergeLocalTransactionsWithServer } from './utils/syncMerge.ts';
 import { generateId } from './utils/security.ts';
 import { Header } from './components/Header.tsx';
-import { SummaryCards } from './components/SummaryCards.tsx';
-import { TransactionList } from './components/TransactionList.tsx';
-import { TransactionModal } from './components/TransactionModal.tsx';
-import { BudgetsAndGoalsView } from './components/BudgetsAndGoalsView.tsx';
-import { ProfileView } from './components/ProfileView.tsx';
 import { BottomNav } from './components/BottomNav.tsx';
-import { AuthScreen } from './components/AuthScreen.tsx';
-import { AccountsModal } from './components/AccountsModal.tsx';
-import { ReceiptModal } from './components/ReceiptModal.tsx';
 import { ToastContainer, ToastMessage } from './components/Toast.tsx';
-import { ApkExportModal } from './components/ApkExportModal.tsx';
 import { AndroidUpdateNotice } from './components/AndroidUpdateNotice.tsx';
 import { GuidedTour } from './components/GuidedTour.tsx';
+import { PwaInstallPrompt } from './components/PwaInstallPrompt.tsx';
 import { Language, getLanguage, normalizeLanguage, setLanguage, translations } from './utils/i18n.ts';
 import { getCurrency, setCurrency } from './utils/currency.ts';
 import { syncDailyReminderNotification } from './utils/notifications.ts';
@@ -75,6 +67,15 @@ import {
   syncTransactionsToGoogleSheet,
 } from './services/googleSheets.ts';
 
+const AuthScreen = lazy(() => import('./components/AuthScreen.tsx').then((module) => ({ default: module.AuthScreen })));
+const SummaryCards = lazy(() => import('./components/SummaryCards.tsx').then((module) => ({ default: module.SummaryCards })));
+const TransactionList = lazy(() => import('./components/TransactionList.tsx').then((module) => ({ default: module.TransactionList })));
+const TransactionModal = lazy(() => import('./components/TransactionModal.tsx').then((module) => ({ default: module.TransactionModal })));
+const BudgetsAndGoalsView = lazy(() => import('./components/BudgetsAndGoalsView.tsx').then((module) => ({ default: module.BudgetsAndGoalsView })));
+const ProfileView = lazy(() => import('./components/ProfileView.tsx').then((module) => ({ default: module.ProfileView })));
+const AccountsModal = lazy(() => import('./components/AccountsModal.tsx').then((module) => ({ default: module.AccountsModal })));
+const ReceiptModal = lazy(() => import('./components/ReceiptModal.tsx').then((module) => ({ default: module.ReceiptModal })));
+const ApkExportModal = lazy(() => import('./components/ApkExportModal.tsx').then((module) => ({ default: module.ApkExportModal })));
 const AnalyticsView = lazy(() => import('./components/AnalyticsView.tsx').then((module) => ({ default: module.AnalyticsView })));
 
 export default function App() {
@@ -284,40 +285,21 @@ export default function App() {
     setGoals(localGoals);
     setRecurringRules(localRecurring);
 
-    // Instant cloud data sync to ensure phone and laptop data always match
-    if (!navigator.onLine) setWalletDataReadyForUser(user.id);
-    else fetchCloudUserData(user.id).then((cloud) => {
-      if (cloud.accounts && cloud.accounts.length > 0) {
-        setAccounts(cloud.accounts);
-        saveUserAccounts(user.id, cloud.accounts);
-      } else if (localAccounts.length > 0) {
-        void saveWalletDataToFirestore(user.id, { accounts: localAccounts, goals: localGoals, recurringRules: localRecurring }).catch(() => {});
-      }
-      if (cloud.transactions && cloud.transactions.length > 0) {
-        setTransactions(cloud.transactions);
-        saveUserTransactions(user.id, cloud.transactions);
-      }
-      if (cloud.goals && cloud.goals.length > 0) {
-        setGoals(cloud.goals);
-        saveUserGoals(user.id, cloud.goals);
-      }
-      if (cloud.recurringRules && cloud.recurringRules.length > 0) {
-        setRecurringRules(cloud.recurringRules);
-        saveUserRecurringRules(user.id, cloud.recurringRules);
-      }
-      if (cloud.profile) {
-        setUser((current) => current?.id === user.id ? { ...current, ...cloud.profile } : current);
-      }
-    }).catch((err) => {
-      console.warn('Direct cloud fetch failed:', err);
-      showToast(lang === 'si'
-        ? 'Cloud දත්ත ලබාගත නොහැකි විය. Internet සහ Firebase sync එක පරීක්ෂා කරන්න.'
-        : 'Could not load cloud data. Check the internet connection and Firebase sync.', 'warning');
-    }).finally(() => setWalletDataReadyForUser(user.id));
+    // Demo/local-only sessions never access Firestore. Normal sessions render
+    // the persistent local cache immediately and let the live listeners below
+    // perform one server read, then only read changed documents.
+    if (user.authProvider === 'demo' || !navigator.onLine) setWalletDataReadyForUser(user.id);
 
     // Remote Firestore listeners (for active multi-device real-time sync)
     let unsubTransactions = () => {};
     let unsubWalletData = () => {};
+    let serverTransactionsReady = false;
+    let serverWalletReady = false;
+    const markCloudDataReady = () => {
+      if (serverTransactionsReady && serverWalletReady) setWalletDataReadyForUser(user.id);
+    };
+    if (user.authProvider === 'demo') return () => {};
+    const readinessTimeout = window.setTimeout(() => setWalletDataReadyForUser(user.id), 8_000);
     try {
       let initialTransactionSnapshot = true;
       unsubTransactions = subscribeToUserTransactions(
@@ -351,9 +333,13 @@ export default function App() {
             saveUserTransactions(user.id, remoteTxs);
           }
           initialTransactionSnapshot = false;
+          serverTransactionsReady = true;
+          markCloudDataReady();
         },
         (error) => {
           console.error('Transaction sync listener error:', error);
+          serverTransactionsReady = true;
+          setWalletDataReadyForUser(user.id);
           showToast(lang === 'si'
             ? 'මෙම device එකේ ආදායම්/වියදම් Cloud එකට සම්බන්ධ නොවීය.'
             : 'Income and expenses could not connect to cloud sync on this device.', 'warning');
@@ -379,7 +365,7 @@ export default function App() {
         if (remote.user) {
           setUser((current) => current?.id === user.id ? { ...current, ...remote.user, id: user.id } : current);
         }
-        if (initialWalletSnapshot && (!remote.accounts || !remote.goals || !remote.recurringRules)) {
+        if (initialWalletSnapshot && remote.user && (!remote.accounts || !remote.goals || !remote.recurringRules)) {
           void saveWalletDataToFirestore(user.id, {
             accounts: remote.accounts || localAccounts,
             goals: remote.goals || localGoals,
@@ -387,8 +373,12 @@ export default function App() {
           }).catch(() => {});
         }
         initialWalletSnapshot = false;
+        serverWalletReady = true;
+        markCloudDataReady();
       }, (error) => {
         console.error('Wallet sync listener error:', error);
+        serverWalletReady = true;
+        setWalletDataReadyForUser(user.id);
         showToast(lang === 'si'
           ? 'ගිණුම් Cloud එකෙන් සජීවීව sync නොවේ. Internet/Firebase rules පරීක්ෂා කරන්න.'
           : 'Accounts are not syncing live from cloud. Check internet and Firebase rules.', 'warning');
@@ -396,6 +386,7 @@ export default function App() {
     } catch {}
 
     return () => {
+      window.clearTimeout(readinessTimeout);
       unsubTransactions();
       unsubWalletData();
     };
@@ -486,11 +477,6 @@ export default function App() {
     setActiveUser(loggedInUser);
     if (token) setCachedAccessToken(token);
     setActiveTab('dashboard');
-    saveUserToFirestore(loggedInUser, {
-      accounts: initialAccounts,
-      goals: getUserGoals(loggedInUser.id),
-      recurringRules: getUserRecurringRules(loggedInUser.id),
-    }).catch(() => {});
     showToast(lang === 'si' ? `ආයුබෝවන්, ${loggedInUser.name}! සාර්ථකව පිවිසෙන ලදී.` : `Welcome, ${loggedInUser.name}! You are signed in.`, 'success');
   };
 
@@ -785,13 +771,16 @@ export default function App() {
   if (!user) {
     return (
       <div className="min-h-dvh bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans transition-colors">
-        <AuthScreen
-          onLoginSuccess={handleLoginSuccess}
-          lang={lang}
-          onToggleLang={handleToggleLang}
-          onChangeLanguage={handleChangeLanguage}
-        />
+        <Suspense fallback={<div role="status" className="grid min-h-dvh place-items-center text-sm text-slate-400">{lang === 'si' ? 'HM Wallet පූරණය වෙමින්…' : 'Loading HM Wallet…'}</div>}>
+          <AuthScreen
+            onLoginSuccess={handleLoginSuccess}
+            lang={lang}
+            onToggleLang={handleToggleLang}
+            onChangeLanguage={handleChangeLanguage}
+          />
+        </Suspense>
         <AndroidUpdateNotice lang={lang} />
+        <PwaInstallPrompt lang={lang} />
         <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={lang} />
       </div>
     );
@@ -800,15 +789,16 @@ export default function App() {
   return (
     <div data-active-tab={activeTab} className="hm-app-shell min-h-dvh bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans antialiased flex flex-col transition-colors selection:bg-indigo-500/30">
       <AndroidUpdateNotice lang={lang} />
+      <PwaInstallPrompt lang={lang} />
       {isTourOpen && !isAppLocked && <GuidedTour lang={lang} onTabChange={(tab) => setActiveTab(tab as typeof activeTab)} onClose={() => {
         if (user) { try { localStorage.setItem(`hmwallet_tour_complete_${user.id}`, '1'); } catch {} }
         setIsTourOpen(false);
       }} />}
       {isAppLocked && user && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/95 p-5 backdrop-blur-xl" style={{ paddingTop: 'max(1.25rem, env(safe-area-inset-top))' }}>
-          <form onSubmit={handleUnlockApp} className="w-full max-w-sm space-y-4 rounded-3xl border border-slate-700 bg-slate-900 p-6 text-white shadow-2xl">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-500/15 text-indigo-300"><img src="/hm-wallet-logo.jpg" alt="HM Wallet" className="h-14 w-14 rounded-2xl object-cover" /></div>
-            <div className="text-center"><h2 className="text-lg font-bold">{lang === 'si' ? 'HM Wallet අගුළු හැරීම' : 'Unlock HM Wallet'}</h2><p className="mt-1 text-xs text-slate-400">{user.email}</p></div>
+          <form onSubmit={handleUnlockApp} className="hm-lock-card w-full max-w-sm space-y-4 rounded-[2rem] border border-indigo-300/20 p-6 text-white">
+            <div className="hm-lock-stage mx-auto grid h-28 w-28 place-items-center [perspective:700px]"><div className="hm-lock-logo h-24 w-24 rounded-[1.6rem] border border-white/20 p-1"><img src="/hm-wallet-logo.jpg" alt="HM Wallet" className="h-full w-full rounded-[1.4rem] object-cover" /></div></div>
+            <div className="text-center"><h2 className="text-xl font-extrabold tracking-tight">{lang === 'si' ? 'HM Wallet අගුළු හැරීම' : 'Unlock HM Wallet'}</h2><p className="mt-1 text-xs text-slate-400">{user.email}</p><p className="mt-2 text-[11px] text-indigo-200/80">{lang === 'si' ? 'ඔබේ මුදල් තොරතුරු ආරක්ෂිතයි' : 'Your finances, protected'}</p></div>
             <label className="block text-xs font-semibold text-slate-300">{lang === 'si' ? 'මුරපදය' : 'Password'}<input autoComplete="current-password" type="password" required value={lockPassword} onChange={(e) => setLockPassword(e.target.value)} className="mt-1.5 min-h-12 w-full rounded-xl border border-slate-700 bg-slate-950 px-4 text-sm text-white outline-none focus:ring-2 focus:ring-indigo-500" /></label>
             {lockError && <p role="alert" className="text-xs text-rose-300">{lockError}</p>}
             {user.appBiometricsEnabled && <button type="button" onClick={async () => {
@@ -839,6 +829,7 @@ export default function App() {
 
       {/* Main Content */}
       <main className="hm-app-main flex-1 w-full max-w-7xl mx-auto px-3 sm:px-5 py-4 md:py-6 pb-32 space-y-5">
+        <Suspense fallback={<div role="status" className="grid min-h-[45vh] place-items-center rounded-3xl border border-white/10 bg-slate-900/50 text-sm text-slate-400">{lang === 'si' ? 'තිරය සකස් කරමින්…' : 'Preparing screen…'}</div>}>
         <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={activeTab}
@@ -988,6 +979,7 @@ export default function App() {
         )}
         </motion.div>
         </AnimatePresence>
+        </Suspense>
       </main>
 
       {/* Mobile Bottom Navigation */}
@@ -1003,8 +995,8 @@ export default function App() {
       />
 
       {/* Add / Edit Transaction Modal */}
-      <TransactionModal
-        isOpen={isAddModalOpen}
+      {isAddModalOpen && <Suspense fallback={null}><TransactionModal
+        isOpen={true}
         onClose={() => {
           setIsAddModalOpen(false);
           setEditingTransaction(null);
@@ -1014,11 +1006,11 @@ export default function App() {
         editingTransaction={editingTransaction}
         defaultType={addModalDefaultType}
         lang={lang}
-      />
+      /></Suspense>}
 
       {/* Accounts & Wallets Modal */}
-      <AccountsModal
-        isOpen={isAccountsModalOpen}
+      {isAccountsModalOpen && <Suspense fallback={null}><AccountsModal
+        isOpen={true}
         onClose={() => setIsAccountsModalOpen(false)}
         accounts={accounts}
         onSaveAccount={handleSaveAccount}
@@ -1036,23 +1028,23 @@ export default function App() {
           setAddModalDefaultType('transfer');
           setIsAddModalOpen(true);
         }}
-      />
+      /></Suspense>}
 
       {/* Receipt Image Viewer Modal */}
-      <ReceiptModal
-        isOpen={Boolean(receiptViewer)}
+      {receiptViewer && <Suspense fallback={null}><ReceiptModal
+        isOpen={true}
         onClose={() => setReceiptViewer(null)}
         imageUrl={receiptViewer?.url}
         title={receiptViewer?.title || (lang === 'si' ? 'රිසිට්පත' : 'Receipt')}
         lang={lang}
-      />
+      /></Suspense>}
 
       {/* Android APK & Mobile App Export Modal */}
-      <ApkExportModal
-        isOpen={isApkModalOpen}
+      {isApkModalOpen && <Suspense fallback={null}><ApkExportModal
+        isOpen={true}
         onClose={() => setIsApkModalOpen(false)}
         lang={lang}
-      />
+      /></Suspense>}
 
       {/* Toast Notifications */}
       <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={lang} />

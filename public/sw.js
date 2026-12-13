@@ -1,4 +1,4 @@
-const CACHE_NAME = 'money-manager-v5';
+const CACHE_NAME = 'money-manager-v6';
 const PRECACHE_ASSETS = ['/manifest.json', '/hm-wallet-logo.jpg', '/icons/hm-wallet-192.png'];
 
 self.addEventListener('install', (event) => {
@@ -69,7 +69,9 @@ self.addEventListener('fetch', (event) => {
 
 // Push notification listener
 self.addEventListener('push', (event) => {
-  const data = event.data ? event.data.json() : {};
+  let payload = {};
+  try { payload = event.data ? event.data.json() : {}; } catch {}
+  const data = payload.notification || payload.data || payload;
   const isSinhala = data.lang === 'si';
   const title = data.title || (isSinhala ? 'HM Wallet - හවස මතක් කිරීම' : 'HM Wallet - Evening Reminder');
   const options = {

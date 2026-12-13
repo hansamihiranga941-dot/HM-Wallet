@@ -71,6 +71,17 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   const uniqueDates = Array.from(new Set(expenseTransactions.map((t) => t.date)));
   const activeDaysCount = Math.max(1, uniqueDates.length);
   const avgDailyExpense = summary.totalExpense > 0 ? Math.round(summary.totalExpense / activeDaysCount) : 0;
+  const largestExpense = expenseTransactions.reduce<Transaction | null>((largest, item) => !largest || item.amount > largest.amount ? item : largest, null);
+  const weekdaySpending = Array.from({ length: 7 }, (_, weekday) => {
+    const day = new Intl.DateTimeFormat(isEn ? 'en' : 'si-LK', { weekday: 'short', timeZone: 'UTC' })
+      .format(new Date(Date.UTC(2024, 0, 7 + weekday, 12)));
+    const amount = expenseTransactions.reduce((total, item) => {
+      const parsed = /^\d{4}-\d{2}-\d{2}$/.test(item.date) ? new Date(`${item.date}T12:00:00Z`).getUTCDay() : -1;
+      return total + (parsed === weekday ? item.amount : 0);
+    }, 0);
+    return { weekday, day, amount };
+  });
+  const busiestSpendingDay = weekdaySpending.reduce((largest, item) => item.amount > largest.amount ? item : largest, weekdaySpending[0]);
 
   // Print monthly summary report
   const handlePrintReport = async () => {
@@ -163,6 +174,19 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           <div className="text-[11px] text-slate-400">
             {isEn ? 'Balance:' : 'ශේෂය:'} {formatRupees(summary.balance, false)}
           </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+          <div className="text-[11px] text-slate-400">{isEn ? 'Largest expense' : 'වැඩිම තනි වියදම'}</div>
+          <div className="mt-1 truncate text-sm font-bold text-rose-300">{largestExpense ? formatRupees(largestExpense.amount) : formatRupees(0)}</div>
+          <div className="mt-0.5 truncate text-[10px] text-slate-400">{largestExpense?.description || (isEn ? 'No expenses in this period' : 'මෙම කාලයේ වියදම් නැත')}</div>
+        </div>
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+          <div className="text-[11px] text-slate-400">{isEn ? 'Highest spend day' : 'වැඩිම වියදම් දවස'}</div>
+          <div className="mt-1 text-sm font-bold text-cyan-300">{busiestSpendingDay.amount ? busiestSpendingDay.day : (isEn ? 'No data' : 'දත්ත නැත')}</div>
+          <div className="mt-0.5 text-[10px] text-slate-400">{formatRupees(busiestSpendingDay.amount)} · {expenseTransactions.length} {isEn ? 'expense entries' : 'වියදම්'}</div>
         </div>
       </div>
 
@@ -274,6 +298,26 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           </div>
         </div>
       </div>
+
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5" aria-label={isEn ? 'Spending by weekday' : 'සතියේ දින අනුව වියදම්'}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-white">{isEn ? 'Spending rhythm' : 'සතියේ වියදම් රටාව'}</h3>
+            <p className="mt-1 text-[11px] text-slate-400">{isEn ? 'Expenses grouped by weekday for this period' : 'තෝරාගත් කාලයේ සතියේ දින අනුව වියදම්'}</p>
+          </div>
+          <span className="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-2.5 py-1 text-[10px] font-semibold text-cyan-200">{isEn ? 'Peak' : 'ඉහළම'} · {busiestSpendingDay.day}</span>
+        </div>
+        <div className="mt-4 grid grid-cols-7 items-end gap-2">
+          {weekdaySpending.map((item) => {
+            const height = item.amount ? Math.max(8, Math.round((item.amount / Math.max(1, ...weekdaySpending.map((day) => day.amount))) * 68)) : 3;
+            return <div key={item.weekday} className="min-w-0 text-center" title={`${item.day}: ${formatRupees(item.amount)}`}>
+              <div className="flex h-[72px] items-end justify-center"><div className={`w-full max-w-8 rounded-t-lg ${item.weekday === busiestSpendingDay.weekday && item.amount ? 'bg-gradient-to-t from-cyan-600 to-indigo-400' : 'bg-slate-700'}`} style={{ height: `${height}px` }} /></div>
+              <div className="mt-1 truncate text-[9px] font-medium text-slate-400">{item.day}</div>
+              <div className="mt-0.5 truncate text-[9px] tabular-nums text-slate-300">{item.amount ? formatRupees(item.amount, false) : '—'}</div>
+            </div>;
+          })}
+        </div>
+      </section>
 
       {/* Category Breakdown Card */}
       <div className="rounded-2xl bg-slate-900/70 border border-slate-800 p-5 backdrop-blur-md space-y-4">

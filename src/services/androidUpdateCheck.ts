@@ -9,7 +9,7 @@ export interface AndroidReleaseInfo {
 }
 
 // Keep this in sync with android/app/build.gradle's versionCode.
-export const CURRENT_ANDROID_VERSION_CODE = 20;
+export const CURRENT_ANDROID_VERSION_CODE = 21;
 
 export function isNewerAndroidRelease(versionCode: number): boolean {
   return Number.isInteger(versionCode) && versionCode > CURRENT_ANDROID_VERSION_CODE;
@@ -17,7 +17,7 @@ export function isNewerAndroidRelease(versionCode: number): boolean {
 
 export async function checkForAndroidRelease(): Promise<AndroidReleaseInfo | null> {
   if (Capacitor.getPlatform() !== 'android') return null;
-  const manifestUrl = `https://hmwallet-01.web.app/app-update.json?check=${Date.now()}`;
+  const manifestUrl = `https://hmwallet.web.app/app-update.json?check=${Date.now()}`;
   const response = await CapacitorHttp.get({
     url: manifestUrl,
     headers: { 'Cache-Control': 'no-cache' },
