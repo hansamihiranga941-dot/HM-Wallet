@@ -92,6 +92,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [webAppInstalled, setWebAppInstalled] = useState(isInstalledWebApp);
   const [webBiometricConfigured, setWebBiometricConfigured] = useState(() => hasWebBiometricCredential(user.id));
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [showPdfPeriodDialog, setShowPdfPeriodDialog] = useState(false);
+  const [pdfPeriodType, setPdfPeriodType] = useState<'day' | 'week' | 'month' | 'custom'>('day');
+  const [pdfSelectedDate, setPdfSelectedDate] = useState(() => getSriLankaDate(new Date(), user.timeZone || getAppTimeZone()));
+  const [pdfSelectedMonth, setPdfSelectedMonth] = useState(() => getSriLankaDate(new Date(), user.timeZone || getAppTimeZone()).slice(0, 7));
+  const [pdfRangeStart, setPdfRangeStart] = useState(() => getSriLankaDate(new Date(), user.timeZone || getAppTimeZone()));
+  const [pdfRangeEnd, setPdfRangeEnd] = useState(() => getSriLankaDate(new Date(), user.timeZone || getAppTimeZone()));
+  const [isExportingPeriodPdf, setIsExportingPeriodPdf] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const profileImageInputRef = useRef<HTMLInputElement>(null);
 
@@ -378,34 +385,92 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     return shareOrDownloadFile(blob, fileName, title, lang);
   };
 
-  const handleShareTodayPdf = async () => {
-    const today = getSriLankaDate(new Date(), user.timeZone || getAppTimeZone());
-    const todaysTransactions = transactions.filter((transaction) => transaction.date === today);
-    if (!todaysTransactions.length) {
-      onShowToast(lang === 'si' ? 'අද දිනයේ Export කිරීමට ගනුදෙනු නැත.' : 'There are no transactions for today to export.', 'info');
+  const handleExportPeriodPdf = async () => {
+    let startDate = pdfSelectedDate;
+    let endDate = pdfSelectedDate;
+    const locale = lang === 'si' ? 'si-LK' : 'en';
+    const formatReportDate = (value: string) => new Date(`${value}T12:00:00Z`).toLocaleDateString(locale, {
+      day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+    });
+    let periodLabel = pdfSelectedDate ? formatReportDate(pdfSelectedDate) : '';
+
+    if (pdfPeriodType === 'week') {
+      if (!pdfSelectedDate) {
+        onShowToast(lang === 'si' ? 'සතියක් තුළ දිනයක් තෝරන්න.' : 'Choose a date in the week.', 'warning');
+        return;
+      }
+      const picked = new Date(`${pdfSelectedDate}T12:00:00Z`);
+      const weekday = picked.getUTCDay();
+      const mondayOffset = weekday === 0 ? 6 : weekday - 1;
+      const monday = new Date(picked);
+      monday.setUTCDate(picked.getUTCDate() - mondayOffset);
+      const sunday = new Date(monday);
+      sunday.setUTCDate(monday.getUTCDate() + 6);
+      startDate = monday.toISOString().slice(0, 10);
+      endDate = sunday.toISOString().slice(0, 10);
+      periodLabel = `${formatReportDate(startDate)} — ${formatReportDate(endDate)}`;
+    } else if (pdfPeriodType === 'month') {
+      const [year, month] = pdfSelectedMonth.split('-').map(Number);
+      if (!year || !month) {
+        onShowToast(lang === 'si' ? 'වලංගු මාසයක් තෝරන්න.' : 'Choose a valid month.', 'warning');
+        return;
+      }
+      startDate = `${pdfSelectedMonth}-01`;
+      endDate = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+      periodLabel = new Date(`${pdfSelectedMonth}-01T12:00:00Z`).toLocaleDateString(locale, {
+        month: 'long', year: 'numeric', timeZone: 'UTC',
+      });
+    } else if (pdfPeriodType === 'custom') {
+      startDate = pdfRangeStart;
+      endDate = pdfRangeEnd;
+      if (!startDate || !endDate || endDate < startDate) {
+        onShowToast(lang === 'si' ? 'ආරම්භක දිනය සහ අවසන් දිනය නිවැරදිව තෝරන්න.' : 'Choose a valid start and end date.', 'warning');
+        return;
+      }
+      periodLabel = `${formatReportDate(startDate)} — ${formatReportDate(endDate)}`;
+    } else if (!pdfSelectedDate) {
+      onShowToast(lang === 'si' ? 'දිනයක් තෝරන්න.' : 'Choose a date.', 'warning');
       return;
     }
 
+    const selectedTransactions = transactions.filter((transaction) => transaction.date >= startDate && transaction.date <= endDate);
+    if (!selectedTransactions.length) {
+      onShowToast(lang === 'si' ? 'තෝරාගත් කාලය තුළ Export කිරීමට ගනුදෙනු නැත.' : 'There are no transactions in the selected period.', 'info');
+      return;
+    }
+
+    setIsExportingPeriodPdf(true);
     try {
+      const periodTitle = pdfPeriodType === 'day'
+        ? (lang === 'si' ? 'දෛනික ගනුදෙනු වාර්තාව' : 'Daily Transactions Report')
+        : pdfPeriodType === 'week'
+          ? (lang === 'si' ? 'සතිපතා ගනුදෙනු වාර්තාව' : 'Weekly Transactions Report')
+          : pdfPeriodType === 'month'
+            ? (lang === 'si' ? 'මාසික ගනුදෙනු වාර්තාව' : 'Monthly Transactions Report')
+            : (lang === 'si' ? 'ගනුදෙනු වාර්තාව' : 'Transactions Report');
       const blob = await createDailyTransactionsPdf(
-        todaysTransactions,
+        selectedTransactions,
         user.name,
-        today,
+        periodLabel,
         user.currency || getCurrency(),
         lang === 'si' ? 'si' : 'en',
         accounts,
+        periodTitle,
       );
-      const fileName = `hm-wallet-today-${today}.pdf`;
-      const action = await shareOrDownloadFile(blob, fileName, `HM Wallet — ${today}`, lang);
+      const fileName = `hm-wallet-transactions-${startDate}-${endDate}.pdf`;
+      const action = await shareOrDownloadFile(blob, fileName, `HM Wallet — ${periodLabel}`, lang);
+      setShowPdfPeriodDialog(false);
       onShowToast(
         action === 'shared'
-          ? (lang === 'si' ? 'අද දවසේ PDF වාර්තාව Share කිරීමට සූදානම්.' : 'Today’s PDF report is ready to share.')
-          : (lang === 'si' ? 'අද දවසේ PDF වාර්තාව බාගත කළා.' : 'Today’s PDF report downloaded.'),
+          ? (lang === 'si' ? 'තෝරාගත් කාලයේ PDF වාර්තාව Share කිරීමට සූදානම්.' : 'The selected-period PDF is ready to share.')
+          : (lang === 'si' ? 'තෝරාගත් කාලයේ PDF වාර්තාව බාගත කළා.' : 'The selected-period PDF was downloaded.'),
         'success'
       );
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') return;
-      onShowToast(error instanceof Error ? error.message : (lang === 'si' ? 'දෛනික PDF වාර්තාව සකස් කළ නොහැකි විය.' : 'Could not prepare the daily PDF report.'), 'error');
+      onShowToast(error instanceof Error ? error.message : (lang === 'si' ? 'PDF වාර්තාව සකස් කළ නොහැකි විය.' : 'Could not prepare the PDF report.'), 'error');
+    } finally {
+      setIsExportingPeriodPdf(false);
     }
   };
 
@@ -889,14 +954,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <Send size={18} className="text-emerald-500 shrink-0" />
           </button>
 
-          {/* Today's PDF Export */}
+          {/* Date-range PDF export */}
           <button
-            onClick={handleShareTodayPdf}
+            onClick={() => setShowPdfPeriodDialog(true)}
             className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-violet-400 dark:hover:border-violet-600 text-left transition-all flex items-center justify-between"
           >
             <div>
-              <div className="text-xs font-bold text-slate-900 dark:text-white">Share Today’s Transactions (PDF)</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Share a PDF of today’s income, expenses &amp; transfers</div>
+              <div className="text-xs font-bold text-slate-900 dark:text-white">{lang === 'si' ? 'කාලය තෝරා ගනුදෙනු PDF Share කරන්න' : 'Share Transactions by Period (PDF)'}</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{lang === 'si' ? 'දිනයක්, සතියක්, මාසයක් හෝ දිනයන් අතර කාලයක් තෝරන්න' : 'Choose a day, week, month, or custom date range'}</div>
             </div>
             <Send size={18} className="text-violet-500 shrink-0" />
           </button>
@@ -934,6 +999,66 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           )}
         </div>
       </div>
+
+      {showPdfPeriodDialog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="pdf-period-title">
+          <div className="w-full max-w-md space-y-4 rounded-3xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-slate-900 dark:text-white sm:p-6">
+            <div className="flex items-start gap-3">
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-violet-500/10 text-violet-500"><Calendar size={19} /></div>
+              <div>
+                <h3 id="pdf-period-title" className="text-sm font-bold">{lang === 'si' ? 'වාර්තාවේ කාලය තෝරන්න' : 'Choose report period'}</h3>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{lang === 'si' ? 'තෝරාගත් කාලයේ ආදායම්, වියදම් සහ මාරු කිරීම් PDF එකට ඇතුළත් වේ.' : 'The PDF will include income, expenses, and transfers from the selected period.'}</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label={lang === 'si' ? 'වාර්තා කාලය' : 'Report period'}>
+              {([
+                ['day', lang === 'si' ? 'දිනයක්' : 'Day'],
+                ['week', lang === 'si' ? 'සතියක්' : 'Week'],
+                ['month', lang === 'si' ? 'මාසයක්' : 'Month'],
+                ['custom', lang === 'si' ? 'දිනයන් අතර' : 'Custom range'],
+              ] as const).map(([value, label]) => (
+                <button key={value} type="button" aria-pressed={pdfPeriodType === value} onClick={() => setPdfPeriodType(value)} className={`min-h-11 rounded-xl border px-3 text-xs font-semibold transition-colors ${pdfPeriodType === value ? 'border-violet-500 bg-violet-500/10 text-violet-700 dark:text-violet-300' : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300'}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {(pdfPeriodType === 'day' || pdfPeriodType === 'week') && (
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                {pdfPeriodType === 'week' ? (lang === 'si' ? 'අදාළ සතියේ දිනයක් තෝරන්න' : 'Choose any date in the week') : (lang === 'si' ? 'දිනය තෝරන්න' : 'Choose date')}
+                <input type="date" value={pdfSelectedDate} onChange={(event) => setPdfSelectedDate(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-950" />
+                {pdfPeriodType === 'week' && <span className="mt-1 block text-[10px] font-normal text-slate-500">{lang === 'si' ? 'තෝරාගත් දිනය ඇතුළත් සඳුදා සිට ඉරිදා දක්වා සතිය ගනී.' : 'The report covers Monday through Sunday for the selected date.'}</span>}
+              </label>
+            )}
+
+            {pdfPeriodType === 'month' && (
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                {lang === 'si' ? 'මාසය තෝරන්න' : 'Choose month'}
+                <input type="month" value={pdfSelectedMonth} onChange={(event) => setPdfSelectedMonth(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-950" />
+              </label>
+            )}
+
+            {pdfPeriodType === 'custom' && (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  {lang === 'si' ? 'ආරම්භක දිනය' : 'Start date'}
+                  <input type="date" value={pdfRangeStart} onChange={(event) => setPdfRangeStart(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-950" />
+                </label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  {lang === 'si' ? 'අවසන් දිනය' : 'End date'}
+                  <input type="date" min={pdfRangeStart || undefined} value={pdfRangeEnd} onChange={(event) => setPdfRangeEnd(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-950" />
+                </label>
+              </div>
+            )}
+
+            <div className="flex gap-2 pt-1">
+              <button type="button" onClick={() => setShowPdfPeriodDialog(false)} disabled={isExportingPeriodPdf} className="min-h-11 flex-1 rounded-xl border border-slate-200 px-4 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300">{lang === 'si' ? 'අවලංගු කරන්න' : 'Cancel'}</button>
+              <button type="button" onClick={() => void handleExportPeriodPdf()} disabled={isExportingPeriodPdf} className="min-h-11 flex-1 rounded-xl bg-violet-600 px-4 text-xs font-bold text-white hover:bg-violet-500 disabled:opacity-60">{isExportingPeriodPdf ? (lang === 'si' ? 'සකස් කරමින්…' : 'Preparing…') : (lang === 'si' ? 'PDF Share / බාගන්න' : 'Share / Download PDF')}</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Reset Confirmation Dialog */}
       {showResetConfirm && (
