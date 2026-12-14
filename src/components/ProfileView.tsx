@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   User,
   Mail,
@@ -17,6 +18,7 @@ import {
   Phone,
   Send,
   ExternalLink,
+  Pencil,
 } from 'lucide-react';
 import { Account, Transaction, UserAccount } from '../types/finance.ts';
 import {
@@ -67,6 +69,29 @@ function isInstalledWebApp(): boolean {
   );
 }
 
+function isoWeekValue(dateValue: string): string {
+  const date = new Date(`${dateValue}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + 4 - (date.getUTCDay() || 7));
+  const year = date.getUTCFullYear();
+  const yearStart = new Date(Date.UTC(year, 0, 1));
+  const week = Math.ceil((((date.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
+  return `${year}-W${String(week).padStart(2, '0')}`;
+}
+
+function isoWeekRange(value: string): [string, string] | null {
+  const match = /^(\d{4})-W(\d{2})$/.exec(value);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const week = Number(match[2]);
+  if (week < 1 || week > 53) return null;
+  const jan4 = new Date(Date.UTC(year, 0, 4, 12));
+  const monday = new Date(jan4);
+  monday.setUTCDate(jan4.getUTCDate() - ((jan4.getUTCDay() + 6) % 7) + (week - 1) * 7);
+  const sunday = new Date(monday);
+  sunday.setUTCDate(monday.getUTCDate() + 6);
+  return [monday.toISOString().slice(0, 10), sunday.toISOString().slice(0, 10)];
+}
+
 export const ProfileView: React.FC<ProfileViewProps> = ({
   user,
   transactions,
@@ -92,9 +117,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [webAppInstalled, setWebAppInstalled] = useState(isInstalledWebApp);
   const [webBiometricConfigured, setWebBiometricConfigured] = useState(() => hasWebBiometricCredential(user.id));
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState(user.name);
   const [showPdfPeriodDialog, setShowPdfPeriodDialog] = useState(false);
   const [pdfPeriodType, setPdfPeriodType] = useState<'day' | 'week' | 'month' | 'custom'>('day');
   const [pdfSelectedDate, setPdfSelectedDate] = useState(() => getSriLankaDate(new Date(), user.timeZone || getAppTimeZone()));
+  const [pdfSelectedWeek, setPdfSelectedWeek] = useState(() => isoWeekValue(getSriLankaDate(new Date(), user.timeZone || getAppTimeZone())));
   const [pdfSelectedMonth, setPdfSelectedMonth] = useState(() => getSriLankaDate(new Date(), user.timeZone || getAppTimeZone()).slice(0, 7));
   const [pdfRangeStart, setPdfRangeStart] = useState(() => getSriLankaDate(new Date(), user.timeZone || getAppTimeZone()));
   const [pdfRangeEnd, setPdfRangeEnd] = useState(() => getSriLankaDate(new Date(), user.timeZone || getAppTimeZone()));
@@ -395,19 +423,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     let periodLabel = pdfSelectedDate ? formatReportDate(pdfSelectedDate) : '';
 
     if (pdfPeriodType === 'week') {
-      if (!pdfSelectedDate) {
-        onShowToast(lang === 'si' ? 'සතියක් තුළ දිනයක් තෝරන්න.' : 'Choose a date in the week.', 'warning');
+      const weekRange = isoWeekRange(pdfSelectedWeek);
+      if (!weekRange) {
+        onShowToast(lang === 'si' ? 'වලංගු සතියක් තෝරන්න.' : 'Choose a valid week.', 'warning');
         return;
       }
-      const picked = new Date(`${pdfSelectedDate}T12:00:00Z`);
-      const weekday = picked.getUTCDay();
-      const mondayOffset = weekday === 0 ? 6 : weekday - 1;
-      const monday = new Date(picked);
-      monday.setUTCDate(picked.getUTCDate() - mondayOffset);
-      const sunday = new Date(monday);
-      sunday.setUTCDate(monday.getUTCDate() + 6);
-      startDate = monday.toISOString().slice(0, 10);
-      endDate = sunday.toISOString().slice(0, 10);
+      [startDate, endDate] = weekRange;
       periodLabel = `${formatReportDate(startDate)} — ${formatReportDate(endDate)}`;
     } else if (pdfPeriodType === 'month') {
       const [year, month] = pdfSelectedMonth.split('-').map(Number);
@@ -550,6 +571,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     onShowToast('Data reset to the initial state.', 'success');
   };
 
+  const handleSaveName = () => {
+    const name = nameDraft.trim();
+    if (!name) {
+      onShowToast(lang === 'si' ? 'නම ඇතුළත් කරන්න.' : 'Enter a name.', 'warning');
+      return;
+    }
+    onUpdateProfile({ name });
+    setEditingName(false);
+    onShowToast(lang === 'si' ? 'නම යාවත්කාලීන කළා.' : 'Name updated.', 'success');
+  };
+
   return (
     <div className="space-y-4">
       {/* Profile Card */}
@@ -562,11 +594,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <input ref={profileImageInputRef} type="file" accept="image/*" className="hidden" onChange={handleProfileImageChange} />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">{user.name}</h2>
+                <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">{user.name}</h2>
+                <button type="button" onClick={() => { setNameDraft(user.name); setEditingName(true); }} aria-label={lang === 'si' ? 'නම සංස්කරණය කරන්න' : 'Edit name'} className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-violet-600 dark:hover:bg-slate-800"><Pencil size={14} /></button>
               <span className="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 capitalize">
                 {user.authProvider || 'Active Member'}
               </span>
             </div>
+            {editingName && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                <input autoFocus maxLength={80} value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} aria-label={lang === 'si' ? 'සම්පූර්ණ නම' : 'Full name'} className="min-h-10 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white" />
+                <button type="button" onClick={handleSaveName} className="min-h-10 rounded-xl bg-violet-600 px-3 text-xs font-bold text-white"><Check size={15} /></button>
+                <button type="button" onClick={() => setEditingName(false)} className="min-h-10 rounded-xl border border-slate-300 px-3 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300">{lang === 'si' ? 'අවලංගු' : 'Cancel'}</button>
+              </div>
+            )}
             <div className="flex items-center gap-1.5 text-xs text-indigo-600 dark:text-indigo-400 font-mono mt-0.5">
               <Mail size={13} />
               <span>{user.email}</span>
@@ -960,8 +1000,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-violet-400 dark:hover:border-violet-600 text-left transition-all flex items-center justify-between"
           >
             <div>
-              <div className="text-xs font-bold text-slate-900 dark:text-white">{lang === 'si' ? 'කාලය තෝරා ගනුදෙනු PDF Share කරන්න' : 'Share Transactions by Period (PDF)'}</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{lang === 'si' ? 'දිනයක්, සතියක්, මාසයක් හෝ දිනයන් අතර කාලයක් තෝරන්න' : 'Choose a day, week, month, or custom date range'}</div>
+              <div className="text-xs font-bold text-slate-900 dark:text-white">Share Transactions by Period (PDF)</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Choose a day, week, month, or custom date range</div>
             </div>
             <Send size={18} className="text-violet-500 shrink-0" />
           </button>
@@ -1000,9 +1040,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
       </div>
 
-      {showPdfPeriodDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="pdf-period-title">
-          <div className="w-full max-w-md space-y-4 rounded-3xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-slate-900 dark:text-white sm:p-6">
+      {showPdfPeriodDialog && createPortal(
+        <div className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto overscroll-contain bg-slate-950/80 px-4 pb-4 pt-[calc(env(safe-area-inset-top)+5rem)]" role="dialog" aria-modal="true" aria-labelledby="pdf-period-title">
+          <div className="w-full max-w-md max-h-[calc(100dvh-6rem)] overflow-y-auto space-y-4 rounded-3xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-slate-900 dark:text-white sm:p-6">
             <div className="flex items-start gap-3">
               <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-violet-500/10 text-violet-500"><Calendar size={19} /></div>
               <div>
@@ -1024,11 +1064,18 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               ))}
             </div>
 
-            {(pdfPeriodType === 'day' || pdfPeriodType === 'week') && (
+            {pdfPeriodType === 'day' && (
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                {pdfPeriodType === 'week' ? (lang === 'si' ? 'අදාළ සතියේ දිනයක් තෝරන්න' : 'Choose any date in the week') : (lang === 'si' ? 'දිනය තෝරන්න' : 'Choose date')}
+                {lang === 'si' ? 'දිනය තෝරන්න' : 'Choose date'}
                 <input type="date" value={pdfSelectedDate} onChange={(event) => setPdfSelectedDate(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-950" />
-                {pdfPeriodType === 'week' && <span className="mt-1 block text-[10px] font-normal text-slate-500">{lang === 'si' ? 'තෝරාගත් දිනය ඇතුළත් සඳුදා සිට ඉරිදා දක්වා සතිය ගනී.' : 'The report covers Monday through Sunday for the selected date.'}</span>}
+              </label>
+            )}
+
+            {pdfPeriodType === 'week' && (
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                {lang === 'si' ? 'සතිය තෝරන්න' : 'Choose week'}
+                <input type="week" value={pdfSelectedWeek} onChange={(event) => setPdfSelectedWeek(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-950" />
+                <span className="mt-1 block text-[10px] font-normal text-slate-500">{lang === 'si' ? 'සඳුදා සිට ඉරිදා දක්වා සතිය වාර්තාවට ඇතුළත් වේ.' : 'The selected week runs Monday through Sunday.'}</span>
               </label>
             )}
 
@@ -1057,7 +1104,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <button type="button" onClick={() => void handleExportPeriodPdf()} disabled={isExportingPeriodPdf} className="min-h-11 flex-1 rounded-xl bg-violet-600 px-4 text-xs font-bold text-white hover:bg-violet-500 disabled:opacity-60">{isExportingPeriodPdf ? (lang === 'si' ? 'සකස් කරමින්…' : 'Preparing…') : (lang === 'si' ? 'PDF Share / බාගන්න' : 'Share / Download PDF')}</button>
             </div>
           </div>
-        </div>
+        </div>, document.body
       )}
 
       {/* Reset Confirmation Dialog */}

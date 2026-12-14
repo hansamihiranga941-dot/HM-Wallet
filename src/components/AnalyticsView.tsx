@@ -47,6 +47,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   const isEn = lang === 'en';
   const [activeType, setActiveType] = useState<TransactionType>('expense');
   const [chartMonthsCount, setChartMonthsCount] = useState<number>(6);
+  const [hoveredWeekday, setHoveredWeekday] = useState<number | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [exportError, setExportError] = useState('');
 
@@ -89,7 +90,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     setIsExporting(true);
     setExportError('');
     try {
-      const blob = await createAnalyticsPdf(summary, monthlyData, breakdown, activePeriod || 'all', getCurrency(), avgDailyExpense, isEn ? 'en' : 'si');
+      const blob = await createAnalyticsPdf(summary, monthlyData, breakdown, activePeriod || 'all', getCurrency(), avgDailyExpense, uniqueDates.length, isEn ? 'en' : 'si');
       const suffix = (activePeriod || 'all').replace(/[^a-zA-Z0-9-]/g, '-');
       await shareOrDownloadFile(blob, `hm-wallet-analytics-${suffix}.pdf`, 'HM Wallet Analytics', isEn ? 'en' : 'si');
     } catch (error) {
@@ -310,7 +311,8 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         <div className="mt-4 grid grid-cols-7 items-end gap-2">
           {weekdaySpending.map((item) => {
             const height = item.amount ? Math.max(8, Math.round((item.amount / Math.max(1, ...weekdaySpending.map((day) => day.amount))) * 68)) : 3;
-            return <div key={item.weekday} className="min-w-0 text-center" title={`${item.day}: ${formatRupees(item.amount)}`}>
+            return <div key={item.weekday} className="group relative min-w-0 text-center" title={`${item.day}: ${formatRupees(item.amount)}`} tabIndex={0} onMouseEnter={() => setHoveredWeekday(item.weekday)} onMouseLeave={() => setHoveredWeekday(null)} onFocus={() => setHoveredWeekday(item.weekday)} onBlur={() => setHoveredWeekday(null)} aria-label={`${item.day}: ${formatRupees(item.amount)}`}>
+              {hoveredWeekday === item.weekday && <div role="status" className="absolute bottom-full left-1/2 z-20 mb-2 -translate-x-1/2 whitespace-nowrap rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-left text-[11px] shadow-xl"><div className="font-semibold text-slate-200">{item.day}</div><div className="mt-0.5 font-bold tabular-nums text-white">{formatRupees(item.amount)}</div></div>}
               <div className="flex h-[72px] items-end justify-center"><div className={`w-full max-w-8 rounded-t-lg ${item.weekday === busiestSpendingDay.weekday && item.amount ? 'bg-gradient-to-t from-cyan-600 to-indigo-400' : 'bg-slate-700'}`} style={{ height: `${height}px` }} /></div>
               <div className="mt-1 truncate text-[9px] font-medium text-slate-400">{item.day}</div>
               <div className="mt-0.5 truncate text-[9px] tabular-nums text-slate-300">{item.amount ? formatRupees(item.amount, false) : '—'}</div>
