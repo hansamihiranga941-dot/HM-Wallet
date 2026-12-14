@@ -1046,17 +1046,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="flex items-start gap-3">
               <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-violet-500/10 text-violet-500"><Calendar size={19} /></div>
               <div>
-                <h3 id="pdf-period-title" className="text-sm font-bold">{lang === 'si' ? 'වාර්තාවේ කාලය තෝරන්න' : 'Choose report period'}</h3>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{lang === 'si' ? 'තෝරාගත් කාලයේ ආදායම්, වියදම් සහ මාරු කිරීම් PDF එකට ඇතුළත් වේ.' : 'The PDF will include income, expenses, and transfers from the selected period.'}</p>
+                <h3 id="pdf-period-title" className="text-sm font-bold">Choose report period</h3>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">The PDF will include income, expenses, and transfers from the selected period.</p>
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2" role="group" aria-label={lang === 'si' ? 'වාර්තා කාලය' : 'Report period'}>
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label="Report period">
               {([
-                ['day', lang === 'si' ? 'දිනයක්' : 'Day'],
-                ['week', lang === 'si' ? 'සතියක්' : 'Week'],
-                ['month', lang === 'si' ? 'මාසයක්' : 'Month'],
-                ['custom', lang === 'si' ? 'දිනයන් අතර' : 'Custom range'],
+                ['day', 'Day'],
+                ['week', 'Week'],
+                ['month', 'Month'],
+                ['custom', 'Custom range'],
               ] as const).map(([value, label]) => (
                 <button key={value} type="button" aria-pressed={pdfPeriodType === value} onClick={() => setPdfPeriodType(value)} className={`min-h-11 rounded-xl border px-3 text-xs font-semibold transition-colors ${pdfPeriodType === value ? 'border-violet-500 bg-violet-500/10 text-violet-700 dark:text-violet-300' : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300'}`}>
                   {label}
@@ -1066,22 +1066,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
             {pdfPeriodType === 'day' && (
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                {lang === 'si' ? 'දිනය තෝරන්න' : 'Choose date'}
+                Choose date
                 <input type="date" value={pdfSelectedDate} onChange={(event) => setPdfSelectedDate(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-950" />
               </label>
             )}
 
             {pdfPeriodType === 'week' && (
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                {lang === 'si' ? 'සතිය තෝරන්න' : 'Choose week'}
+                Choose week
                 <input type="week" value={pdfSelectedWeek} onChange={(event) => setPdfSelectedWeek(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-950" />
-                <span className="mt-1 block text-[10px] font-normal text-slate-500">{lang === 'si' ? 'සඳුදා සිට ඉරිදා දක්වා සතිය වාර්තාවට ඇතුළත් වේ.' : 'The selected week runs Monday through Sunday.'}</span>
+                <span className="mt-1 block text-[10px] font-normal text-slate-500">The selected week runs Monday through Sunday.</span>
               </label>
             )}
 
             {pdfPeriodType === 'month' && (
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                {lang === 'si' ? 'මාසය තෝරන්න' : 'Choose month'}
+                Choose month
                 <input type="month" value={pdfSelectedMonth} onChange={(event) => setPdfSelectedMonth(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-950" />
               </label>
             )}
@@ -1089,19 +1089,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             {pdfPeriodType === 'custom' && (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  {lang === 'si' ? 'ආරම්භක දිනය' : 'Start date'}
+                  Start date
                   <input type="date" value={pdfRangeStart} onChange={(event) => setPdfRangeStart(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-950" />
                 </label>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  {lang === 'si' ? 'අවසන් දිනය' : 'End date'}
+                  End date
                   <input type="date" min={pdfRangeStart || undefined} value={pdfRangeEnd} onChange={(event) => setPdfRangeEnd(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-950" />
                 </label>
               </div>
             )}
 
             <div className="flex gap-2 pt-1">
-              <button type="button" onClick={() => setShowPdfPeriodDialog(false)} disabled={isExportingPeriodPdf} className="min-h-11 flex-1 rounded-xl border border-slate-200 px-4 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300">{lang === 'si' ? 'අවලංගු කරන්න' : 'Cancel'}</button>
-              <button type="button" onClick={() => void handleExportPeriodPdf()} disabled={isExportingPeriodPdf} className="min-h-11 flex-1 rounded-xl bg-violet-600 px-4 text-xs font-bold text-white hover:bg-violet-500 disabled:opacity-60">{isExportingPeriodPdf ? (lang === 'si' ? 'සකස් කරමින්…' : 'Preparing…') : (lang === 'si' ? 'PDF Share / බාගන්න' : 'Share / Download PDF')}</button>
+              <button type="button" onClick={() => setShowPdfPeriodDialog(false)} disabled={isExportingPeriodPdf} className="min-h-11 flex-1 rounded-xl border border-slate-200 px-4 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300">Cancel</button>
+              <button type="button" onClick={() => void handleExportPeriodPdf()} disabled={isExportingPeriodPdf} className="min-h-11 flex-1 rounded-xl bg-violet-600 px-4 text-xs font-bold text-white hover:bg-violet-500 disabled:opacity-60">{isExportingPeriodPdf ? 'Preparing…' : 'Share / Download PDF'}</button>
             </div>
           </div>
         </div>, document.body
